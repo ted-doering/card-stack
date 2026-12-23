@@ -5,12 +5,12 @@
 // These values are not secret. Your data is protected by the rules in firestore.rules.
 
 export const firebaseConfig = {
-  apiKey: "",
-  authDomain: "",
-  projectId: "",
-  storageBucket: "",
-  messagingSenderId: "",
-  appId: ""
+  apiKey: "AIzaSyBxaRxDNTe3gi9_ZZygwfnE68REE8c53Sg",
+  authDomain: "card-stack-5e4d1.firebaseapp.com",
+  projectId: "card-stack-5e4d1",
+  storageBucket: "card-stack-5e4d1.firebasestorage.app",
+  messagingSenderId: "654918000017",
+  appId: "1:654918000017:web:5863e0446d8f3d37b68e30"
 };
 
 // Optional: a free GIPHY API key for the random party GIFs when you clear a pile.
