@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=5">
+  <link rel="stylesheet" href="styles.css?v=6">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect x='22' y='14' width='70' height='46' rx='4' fill='%239fb3cc'/><rect x='14' y='24' width='70' height='46' rx='4' fill='%23c9d6e6'/><rect x='6' y='34' width='70' height='46' rx='4' fill='%23fffdf7' stroke='%23e07b7b' stroke-width='3'/></svg>">
 </head>
 <body>
@@ -27,6 +27,12 @@
   </section>
 
   <main id="app" hidden>
+    <div class="modes" role="tablist">
+      <button id="modeCards" class="mode on" role="tab">Cards</button>
+      <button id="modeStacks" class="mode" role="tab">Stacks</button>
+    </div>
+
+    <section id="cardsView">
     <nav id="tabs" class="tabs" aria-label="Piles"></nav>
     <div class="toolbar">
       <div class="view-title">
@@ -37,6 +43,24 @@
     </div>
     <div id="grid" class="grid"></div>
     <div id="empty" class="empty" hidden></div>
+    </section>
+
+    <section id="stacksView" hidden>
+      <nav id="stackTabs" class="tabs" aria-label="Stacks"></nav>
+      <div id="stackToolbar" class="toolbar">
+        <div class="view-title">
+          <h2 id="stackTitle"></h2>
+          <button id="stackEditBtn" class="btn ghost small">Edit stack</button>
+        </div>
+        <button id="startBtn" class="btn primary">▶ Start working</button>
+      </div>
+      <p id="stackHint" class="hint">Drag ⠿ to set the order you'll work through them.</p>
+      <ol id="stackList" class="stack-list"></ol>
+      <div id="stackEmpty" class="empty" hidden></div>
+      <div class="stack-actions">
+        <button id="addToStackBtn" class="btn ghost">+ Add cards to this stack</button>
+      </div>
+    </section>
   </main>
 
   <button id="fab" class="fab" aria-label="New card" hidden>+</button>
@@ -48,9 +72,14 @@
         <input id="fTitle" class="card-title-input" placeholder="What needs doing?" maxlength="140" required autocomplete="off">
         <textarea id="fNotes" class="card-notes-input" placeholder="Notes (optional)" rows="6"></textarea>
       </div>
-      <label class="field">Pile
-        <select id="fDeck"></select>
-      </label>
+      <div class="two">
+        <label class="field">Pile
+          <select id="fDeck"></select>
+        </label>
+        <label class="field">Stack
+          <select id="fStack"></select>
+        </label>
+      </div>
       <div id="editorMoves" class="row wrap">
         <button type="button" class="btn ghost small" data-move="top">Save &amp; move to top</button>
         <button type="button" class="btn ghost small" data-move="bottom">Save &amp; move to bottom</button>
@@ -80,6 +109,21 @@
     </form>
   </dialog>
 
+  <!-- Add cards to a stack -->
+  <dialog id="picker" class="sheet">
+    <form id="pickerForm">
+      <h3 id="pickerTitle" class="sheet-title">Add cards</h3>
+      <div id="pickerList" class="picker-list"></div>
+      <div class="row between">
+        <span></span>
+        <div class="row">
+          <button type="button" id="pickerCancel" class="btn ghost">Cancel</button>
+          <button type="submit" id="pickerAdd" class="btn primary">Add</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Flip-through mode -->
   <div id="flip" class="flip" hidden>
     <div class="flip-top">
@@ -99,6 +143,6 @@
 
   <div id="toast" class="toast" hidden></div>
 
-  <script type="module" src="app.js?v=5"></script>
+  <script type="module" src="app.js?v=6"></script>
 </body>
 </html>

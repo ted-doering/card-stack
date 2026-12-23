@@ -1,4 +1,4 @@
-import * as config from "./firebase-config.js?v=5";
+import * as config from "./firebase-config.js?v=6";
 
 const firebaseConfig = config.firebaseConfig;
 const giphyApiKey = config.giphyApiKey || "";
@@ -6,12 +6,15 @@ const giphyApiKey = config.giphyApiKey || "";
 const SDK = "https://www.gstatic.com/firebasejs/11.0.2/";
 const $ = (s) => document.querySelector(s);
 
-const state = { decks: [], cards: [], view: "all", loaded: false };
+const state = { decks: [], cards: [], stacks: [], view: "all", mode: "cards", stackView: null, loaded: false };
+try { if (localStorage.getItem("cardstack-mode") === "stacks") state.mode = "stacks"; } catch {}
 let store = null;
 let unsubscribe = null;
 let editing = null;      // id of the card in the editor, or null for a new card
-let editingDeck = null;  // id of the pile in the pile editor, or null for a new pile
-let flip = null;         // { ids, i, flipped, view } while flip-through mode is open
+let editingDeck = null;  // id of the pile/stack in the name editor, or null for a new one
+let editingKind = "pile"; // "pile" or "stack"
+let dragging = false;
+let flip = null;         // { ids, i, flipped, view, stackId, label } while flip-through mode is open
 
 /* ---------------- small helpers ---------------- */
 
@@ -33,6 +36,8 @@ const newId = () =>
 
 const deckById = (id) => (id ? state.decks.find((d) => d.id === id) : undefined);
 const sortedDecks = () => [...state.decks].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+const stackById = (id) => (id ? state.stacks.find((s) => s.id === id) : undefined);
+const sortedStacks = () => [...state.stacks].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 const isActive = (c) => !c.done;
 const byOrder = (a, b) => (a.order ?? 0) - (b.order ?? 0);
 const findCard = (id) => state.cards.find((c) => c.id === id);
@@ -41,6 +46,16 @@ const withoutId = ({ id, ...rest }) => rest;
 function orderBounds() {
   const os = state.cards.filter(isActive).map((c) => c.order ?? 0);
   return os.length ? { min: Math.min(...os), max: Math.max(...os) } : { min: 0, max: 0 };
+}
+
+function stackCards(stackId) {
+  return state.cards.filter((c) => isActive(c) && c.stackId === stackId)
+    .sort((a, b) => (a.stackOrder ?? 0) - (b.stackOrder ?? 0));
+}
+
+function nextStackOrder(stackId) {
+  const os = state.cards.filter((c) => isActive(c) && c.stackId === stackId).map((c) => c.stackOrder ?? 0);
+  return os.length ? Math.max(...os) + 1 : 0;
 }
 
 function cardsFor(view) {
@@ -93,10 +108,12 @@ function makeLocalStore() {
   let data = null;
   try { data = JSON.parse(localStorage.getItem(KEY)); } catch {}
   if (!data || !data.decks || !data.cards) data = seedDemo();
+  data.stacks ||= {};
   let listener = () => {};
   const snapshot = () => ({
     decks: Object.entries(data.decks).map(([id, d]) => ({ id, ...d })),
     cards: Object.entries(data.cards).map(([id, c]) => ({ id, ...c })),
+    stacks: Object.entries(data.stacks).map(([id, s]) => ({ id, ...s })),
   });
   const save = () => {
     try { localStorage.setItem(KEY, JSON.stringify(data)); } catch {}
@@ -112,6 +129,9 @@ function makeLocalStore() {
     setCard: async (id, c) => { data.cards[id] = { ...c }; save(); },
     updateCard: async (id, p) => patch("cards", id, p),
     deleteCard: async (id) => { delete data.cards[id]; save(); },
+    setStack: async (id, s) => { data.stacks[id] = { ...s }; save(); },
+    updateStack: async (id, p) => patch("stacks", id, p),
+    deleteStack: async (id) => { delete data.stacks[id]; save(); },
   };
 }
 
@@ -134,15 +154,17 @@ function seedDemo() {
 function makeFirebaseStore(db, fs, uid) {
   const decks = fs.collection(db, "users", uid, "decks");
   const cards = fs.collection(db, "users", uid, "cards");
+  const stacks = fs.collection(db, "users", uid, "stacks");
   const rows = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   return {
     mode: "cloud",
     subscribe(fn, onError) {
-      let d = null, c = null;
-      const emit = () => d && c && fn({ decks: d, cards: c });
+      let d = null, c = null, k = null;
+      const emit = () => d && c && k && fn({ decks: d, cards: c, stacks: k });
       const u1 = fs.onSnapshot(decks, (s) => { d = rows(s); emit(); }, onError);
       const u2 = fs.onSnapshot(cards, (s) => { c = rows(s); emit(); }, onError);
-      return () => { u1(); u2(); };
+      const u3 = fs.onSnapshot(stacks, (s) => { k = rows(s); emit(); }, onError);
+      return () => { u1(); u2(); u3(); };
     },
     setDeck: (id, data) => fs.setDoc(fs.doc(decks, id), data),
     updateDeck: (id, p) => fs.updateDoc(fs.doc(decks, id), p),
@@ -150,15 +172,176 @@ function makeFirebaseStore(db, fs, uid) {
     setCard: (id, data) => fs.setDoc(fs.doc(cards, id), data),
     updateCard: (id, p) => fs.updateDoc(fs.doc(cards, id), p),
     deleteCard: (id) => fs.deleteDoc(fs.doc(cards, id)),
+    setStack: (id, data) => fs.setDoc(fs.doc(stacks, id), data),
+    updateStack: (id, p) => fs.updateDoc(fs.doc(stacks, id), p),
+    deleteStack: (id) => fs.deleteDoc(fs.doc(stacks, id)),
   };
 }
 
 /* ---------------- rendering ---------------- */
 
 function render() {
-  renderTabs();
-  renderGrid();
+  $("#modeCards").classList.toggle("on", state.mode === "cards");
+  $("#modeStacks").classList.toggle("on", state.mode === "stacks");
+  $("#modeCards").setAttribute("aria-selected", state.mode === "cards");
+  $("#modeStacks").setAttribute("aria-selected", state.mode === "stacks");
+  $("#cardsView").hidden = state.mode !== "cards";
+  $("#stacksView").hidden = state.mode !== "stacks";
+  if (state.mode === "cards") { renderTabs(); renderGrid(); }
+  else renderStacks();
   if (flip) renderFlip();
+}
+
+function setMode(m) {
+  state.mode = m;
+  try { localStorage.setItem("cardstack-mode", m); } catch {}
+  render();
+}
+
+/* ---------------- stacks view ---------------- */
+
+function renderStacks() {
+  const stacks = sortedStacks();
+  if (!stackById(state.stackView)) state.stackView = stacks[0]?.id ?? null;
+  const sid = state.stackView;
+  const tabs = stacks.map((s) =>
+    el("button", { class: `tab ${s.id === sid ? "on" : ""}`, onclick: () => { state.stackView = s.id; render(); } },
+      s.name, el("span", { class: "count" }, String(stackCards(s.id).length))));
+  tabs.push(el("button", { class: "tab add", onclick: () => openDeck(null, "stack") }, "+ Stack"));
+  $("#stackTabs").replaceChildren(...tabs);
+
+  const stack = stackById(sid);
+  const list = stack ? stackCards(sid) : [];
+  $("#stackToolbar").hidden = !stack;
+  $("#addToStackBtn").hidden = !stack;
+  $("#stackHint").hidden = list.length < 2;
+  $("#stackTitle").textContent = stack?.name ?? "";
+  $("#startBtn").disabled = !list.length;
+  $("#startBtn").textContent = list.length ? `▶ Start working (${list.length})` : "▶ Start working";
+
+  const empty = $("#stackEmpty");
+  empty.hidden = list.length > 0;
+  empty.textContent = !state.loaded ? "Loading your stacks…"
+    : !stack ? "Make a stack for a stretch of work, like Today or Saturday chores. Then fill it with cards and put them in order."
+    : "This stack is empty. Add cards to it, then drag them into the order you want to work.";
+
+  if (dragging) return;
+  const focusId = document.activeElement?.closest?.(".srow")?.dataset.id;
+  $("#stackList").replaceChildren(...list.map((c, i) => stackRow(c, i, list)));
+  if (focusId) document.querySelector(`.srow[data-id="${CSS.escape(focusId)}"] .handle`)?.focus();
+}
+
+function stackRow(c, i, list) {
+  const pile = deckById(c.deckId)?.name;
+  const li = el("li", { class: "srow", "data-id": c.id },
+    el("button", {
+      class: "handle", "aria-label": `Move ${c.title}. Drag, or use the arrow keys`,
+      onpointerdown: (e) => startDrag(e, li),
+      onkeydown: (e) => {
+        if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+        e.preventDefault();
+        const j = i + (e.key === "ArrowUp" ? -1 : 1);
+        if (j < 0 || j >= list.length) return;
+        const ids = list.map((x) => x.id);
+        [ids[i], ids[j]] = [ids[j], ids[i]];
+        saveStackOrder(ids);
+      },
+    }, "⠿"),
+    el("span", { class: "snum" }, String(i + 1)),
+    el("div", { class: "sbody", onclick: () => openEditor(c.id) },
+      el("div", { class: "stitle" }, c.title || "Untitled"),
+      pile ? el("span", { class: "pile-tag" }, pile) : null),
+    el("button", { class: "mini-btn check srow-btn", title: "Mark done", "aria-label": "Mark done",
+      onclick: () => complete(c) }, "✓"),
+    el("button", { class: "sremove", title: "Take out of this stack", "aria-label": "Take out of this stack",
+      onclick: () => {
+        safe(store.updateCard(c.id, { stackId: null }));
+        toast("Taken out of the stack", () => safe(store.updateCard(c.id, { stackId: c.stackId, stackOrder: c.stackOrder })));
+      } }, "×"));
+  return li;
+}
+
+function saveStackOrder(ids) {
+  ids.forEach((id, i) => {
+    const c = findCard(id);
+    if (c && c.stackOrder !== i) {
+      c.stackOrder = i; // show the new order right away
+      safe(store.updateCard(id, { stackOrder: i }));
+    }
+  });
+  render();
+}
+
+function startDrag(e, li) {
+  if (e.button > 0) return;
+  e.preventDefault();
+  const handle = e.currentTarget;
+  const list = $("#stackList");
+  const rect = li.getBoundingClientRect();
+  const offset = e.clientY - rect.top;
+  const ph = el("li", { class: "placeholder" });
+  ph.style.height = rect.height + "px";
+  list.insertBefore(ph, li.nextSibling);
+  Object.assign(li.style, { position: "fixed", left: rect.left + "px", top: rect.top + "px", width: rect.width + "px", zIndex: 40 });
+  li.classList.add("dragging");
+  dragging = true;
+  try { handle.setPointerCapture(e.pointerId); } catch {}
+
+  const move = (ev) => {
+    li.style.top = ev.clientY - offset + "px";
+    let before = null;
+    for (const n of list.children) {
+      if (n === li || n === ph) continue;
+      const r = n.getBoundingClientRect();
+      if (ev.clientY < r.top + r.height / 2) { before = n; break; }
+    }
+    if (before) list.insertBefore(ph, before); else list.append(ph);
+    if (ev.clientY < 90) scrollBy(0, -10);
+    else if (ev.clientY > innerHeight - 90) scrollBy(0, 10);
+  };
+  const end = () => {
+    handle.removeEventListener("pointermove", move);
+    handle.removeEventListener("pointerup", end);
+    handle.removeEventListener("pointercancel", end);
+    list.insertBefore(li, ph);
+    ph.remove();
+    li.removeAttribute("style");
+    li.classList.remove("dragging");
+    dragging = false;
+    saveStackOrder([...list.querySelectorAll(".srow")].map((n) => n.dataset.id));
+  };
+  handle.addEventListener("pointermove", move);
+  handle.addEventListener("pointerup", end);
+  handle.addEventListener("pointercancel", end);
+}
+
+function openPicker() {
+  const sid = state.stackView;
+  const stack = stackById(sid);
+  if (!stack) return;
+  $("#pickerTitle").textContent = `Add cards to ${stack.name}`;
+  const cards = state.cards.filter((c) => isActive(c) && c.stackId !== sid);
+  const groups = [...sortedDecks().map((d) => [d.name, cards.filter((c) => c.deckId === d.id)]),
+    ["Unsorted", cards.filter((c) => !deckById(c.deckId))]].filter(([, cs]) => cs.length);
+  const box = $("#pickerList");
+  if (!groups.length) {
+    box.replaceChildren(el("p", { class: "muted" }, "Every card is already in this stack. Make new cards with +."));
+  } else {
+    box.replaceChildren(...groups.map(([name, cs]) => el("fieldset", { class: "pgroup" },
+      el("legend", {}, name),
+      ...cs.sort(byOrder).map((c) => el("label", { class: "pitem" },
+        el("input", { type: "checkbox", value: c.id }),
+        el("span", { class: "ptitle" }, c.title),
+        stackById(c.stackId) ? el("span", { class: "pin" }, `in ${stackById(c.stackId).name}`) : null)))));
+  }
+  updatePickerCount();
+  $("#picker").showModal();
+}
+
+function updatePickerCount() {
+  const n = $("#pickerList").querySelectorAll("input:checked").length;
+  $("#pickerAdd").disabled = !n;
+  $("#pickerAdd").textContent = n ? `Add ${n}` : "Add";
 }
 
 function renderTabs() {
@@ -171,7 +354,7 @@ function renderTabs() {
   for (const d of sortedDecks()) tabs.push(tab(d.id, d.name, active.filter((c) => c.deckId === d.id).length));
   const unsorted = active.filter((c) => !deckById(c.deckId)).length;
   if ((unsorted && state.decks.length) || state.view === "unsorted") tabs.push(tab("unsorted", "Unsorted", unsorted));
-  tabs.push(el("button", { class: "tab add", onclick: () => openDeck(null) }, "+ Pile"));
+  tabs.push(el("button", { class: "tab add", onclick: () => openDeck(null, "pile") }, "+ Pile"));
   tabs.push(tab("done", "Done", state.cards.length - active.length, "done-tab"));
   $("#tabs").replaceChildren(...tabs);
 }
@@ -307,9 +490,11 @@ function confetti(canvas) {
 function complete(c, onUndo) {
   const others = state.cards.filter((x) => !x.done && x.id !== c.id);
   const pile = deckById(c.deckId);
+  const stack = stackById(c.stackId);
   safe(store.updateCard(c.id, { done: true, doneAt: Date.now() }));
   thumbsUp();
   if (!others.length) setTimeout(() => party("Everything's done!"), 700);
+  else if (stack && !others.some((x) => x.stackId === stack.id)) setTimeout(() => party(`${stack.name} stack finished!`), 700);
   else if (pile && !others.some((x) => x.deckId === pile.id)) setTimeout(() => party(`${pile.name} pile cleared!`), 700);
   toast(`Done: ${c.title}`, () => {
     safe(store.updateCard(c.id, { done: false, doneAt: null }));
@@ -318,7 +503,7 @@ function complete(c, onUndo) {
 }
 
 function restore(c) {
-  safe(store.updateCard(c.id, { done: false, doneAt: null, order: orderBounds().max + 1 }));
+  safe(store.updateCard(c.id, { done: false, doneAt: null, order: orderBounds().max + 1, stackOrder: nextStackOrder(c.stackId) }));
   toast("Back in the stack");
 }
 
@@ -332,8 +517,15 @@ function openEditor(id) {
     el("option", { value: "" }, "Unsorted"),
     ...sortedDecks().map((d) => el("option", { value: d.id }, d.name))
   );
-  const fallback = flip ? flip.view : state.view;
+  const fallback = flip ? flip.view : state.mode === "cards" ? state.view : null;
   sel.value = c ? (deckById(c.deckId) ? c.deckId : "") : (deckById(fallback) ? fallback : "");
+  const ss = $("#fStack");
+  ss.replaceChildren(
+    el("option", { value: "" }, "None"),
+    ...sortedStacks().map((s) => el("option", { value: s.id }, s.name))
+  );
+  const stackFallback = flip ? flip.stackId : state.mode === "stacks" ? state.stackView : null;
+  ss.value = c ? (stackById(c.stackId) ? c.stackId : "") : (stackById(stackFallback) ? stackFallback : "");
   $("#fDelete").hidden = !c;
   $("#editorMoves").hidden = !c || c.done;
   $("#editor").showModal();
@@ -343,7 +535,10 @@ function openEditor(id) {
 function saveEditor(extra = {}) {
   const title = $("#fTitle").value.trim();
   if (!title) { $("#fTitle").reportValidity(); return; }
-  const data = { title, notes: $("#fNotes").value.trimEnd(), deckId: $("#fDeck").value || null, ...extra };
+  const stackId = $("#fStack").value || null;
+  const data = { title, notes: $("#fNotes").value.trimEnd(), deckId: $("#fDeck").value || null, stackId, ...extra };
+  const prev = editing ? findCard(editing) : null;
+  if (stackId && prev?.stackId !== stackId) data.stackOrder = nextStackOrder(stackId);
   if (editing) {
     safe(store.updateCard(editing, data));
   } else {
@@ -364,11 +559,14 @@ function deleteEditing() {
 
 /* ---------------- pile actions ---------------- */
 
-function openDeck(id) {
+function openDeck(id, kind = "pile") {
   editingDeck = id;
-  const d = deckById(id);
+  editingKind = kind;
+  const d = kind === "stack" ? stackById(id) : deckById(id);
   $("#dName").value = d?.name ?? "";
-  $("#dHeading").textContent = d ? "Edit pile" : "New pile";
+  $("#dName").placeholder = kind === "stack" ? "Stack name (e.g. Today, Saturday chores)" : "Pile name (e.g. Work, House, Errands)";
+  $("#dHeading").textContent = `${d ? "Edit" : "New"} ${kind}`;
+  $("#dDelete").textContent = `Delete ${kind}`;
   $("#dDelete").hidden = !d;
   $("#deckDialog").showModal();
   setTimeout(() => $("#dName").focus(), 60);
@@ -377,6 +575,18 @@ function openDeck(id) {
 function saveDeck() {
   const name = $("#dName").value.trim();
   if (!name) return;
+  if (editingKind === "stack") {
+    if (editingDeck) safe(store.updateStack(editingDeck, { name }));
+    else {
+      const id = newId();
+      state.stackView = id;
+      state.stacks.push({ id, name, order: Date.now() }); // show it right away
+      safe(store.setStack(id, { name, order: Date.now(), createdAt: Date.now() }));
+    }
+    $("#deckDialog").close();
+    render();
+    return;
+  }
   if (editingDeck) {
     safe(store.updateDeck(editingDeck, { name }));
   } else {
@@ -389,6 +599,18 @@ function saveDeck() {
 }
 
 function deleteDeck() {
+  if (editingKind === "stack") {
+    const s = stackById(editingDeck);
+    if (!s) return;
+    const cards = state.cards.filter((c) => c.stackId === s.id);
+    if (!confirm(`Delete the "${s.name}" stack? Its cards stay in your piles.`)) return;
+    cards.forEach((c) => safe(store.updateCard(c.id, { stackId: null })));
+    safe(store.deleteStack(s.id));
+    state.stackView = null;
+    $("#deckDialog").close();
+    render();
+    return;
+  }
   const d = deckById(editingDeck);
   if (!d) return;
   const cards = state.cards.filter((c) => c.deckId === d.id);
@@ -406,9 +628,12 @@ function deleteDeck() {
 /* ---------------- flip-through mode ---------------- */
 
 function openFlip() {
-  const list = cardsFor(state.view);
+  startFlip(cardsFor(state.view), { view: state.view, label: viewName(state.view) });
+}
+
+function startFlip(list, opts) {
   if (!list.length) return;
-  flip = { ids: list.map((c) => c.id), i: 0, flipped: false, view: state.view };
+  flip = { ids: list.map((c) => c.id), i: 0, flipped: false, view: null, stackId: null, ...opts };
   $("#flip").hidden = false;
   document.body.classList.add("no-scroll");
   renderFlip("in-up");
@@ -426,7 +651,7 @@ function renderFlip(anim) {
   const n = flip.ids.length;
   flip.i = Math.max(0, Math.min(flip.i, n - 1));
 
-  $("#flipCount").textContent = n ? `${flip.i + 1} of ${n} · ${viewName(flip.view)}` : viewName(flip.view);
+  $("#flipCount").textContent = n ? `${flip.i + 1} of ${n} · ${flip.label}` : flip.label;
   $("#flipPrev").disabled = !n || flip.i === 0;
   $("#flipNext").disabled = !n || flip.i >= n - 1;
   $("#flipLater").disabled = n < 2;
@@ -438,7 +663,7 @@ function renderFlip(anim) {
     stage.dataset.key = "";
     stage.replaceChildren(el("div", { class: "flip-card in-up" },
       el("div", { class: "card big face cleared" },
-        el("div", { class: "card-head" }, "Stack cleared"),
+        el("div", { class: "card-head" }, flip.stackId ? "Stack finished" : "Stack cleared"),
         el("p", { class: "big-notes" }, "Every card in this stack is done. Nice work."))));
     return;
   }
@@ -509,7 +734,7 @@ function flipLater() {
   flip.ids.push(id);
   if (wasLast) flip.i = 0;
   flip.flipped = false;
-  safe(store.updateCard(id, { order: orderBounds().max + 1 }));
+  safe(store.updateCard(id, flip.stackId ? { stackOrder: nextStackOrder(flip.stackId) } : { order: orderBounds().max + 1 }));
   renderFlip("in-right");
   toast("Moved to the back of the stack");
 }
@@ -518,8 +743,27 @@ function flipLater() {
 
 function wireEvents() {
   $("#fab").onclick = () => openEditor(null);
+  $("#modeCards").onclick = () => setMode("cards");
+  $("#modeStacks").onclick = () => setMode("stacks");
+  $("#stackEditBtn").onclick = () => openDeck(state.stackView, "stack");
+  $("#addToStackBtn").onclick = openPicker;
+  $("#startBtn").onclick = () => {
+    const s = stackById(state.stackView);
+    if (s) startFlip(stackCards(s.id), { stackId: s.id, label: s.name });
+  };
+  $("#pickerList").addEventListener("change", updatePickerCount);
+  $("#pickerCancel").onclick = () => $("#picker").close();
+  $("#pickerForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const sid = state.stackView;
+    let next = nextStackOrder(sid);
+    for (const box of $("#pickerList").querySelectorAll("input:checked")) {
+      safe(store.updateCard(box.value, { stackId: sid, stackOrder: next++ }));
+    }
+    $("#picker").close();
+  });
   $("#flipBtn").onclick = openFlip;
-  $("#deckEditBtn").onclick = () => openDeck(state.view);
+  $("#deckEditBtn").onclick = () => openDeck(state.view, "pile");
 
   $("#editorForm").addEventListener("submit", (e) => { e.preventDefault(); saveEditor(); });
   $("#fCancel").onclick = () => $("#editor").close();
@@ -577,7 +821,7 @@ function wireEvents() {
 
 function start(s) {
   store = s;
-  Object.assign(state, { decks: [], cards: [], view: "all", loaded: false });
+  Object.assign(state, { decks: [], cards: [], stacks: [], view: "all", stackView: null, loaded: false });
   $("#signin").hidden = true;
   $("#app").hidden = false;
   $("#fab").hidden = false;
@@ -587,6 +831,7 @@ function start(s) {
       const viewWasDeck = state.decks.some((d) => d.id === state.view);
       state.decks = data.decks;
       state.cards = data.cards;
+      state.stacks = data.stacks || [];
       state.loaded = true;
       if (viewWasDeck && !deckById(state.view)) state.view = "all"; // pile deleted elsewhere
       render();
