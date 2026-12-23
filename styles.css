@@ -377,3 +377,20 @@ button { font: inherit; color: inherit; }
   padding: .32rem .7rem; border-radius: 999px; border: 1.5px solid rgba(255,255,255,.4); white-space: nowrap;
 }
 @media (max-width: 420px) { .who { display: none; } }
+
+/* Full card titles on the main screen: the header grows to fit, and the red line moves with it. */
+.card.mini { display: flex; flex-direction: column; background: var(--paper); }
+.mini .card-head {
+  height: auto; min-height: var(--head);
+  white-space: normal; overflow: visible;
+  padding-top: 8px; padding-bottom: 5px; line-height: 1.3;
+  border-bottom: 2px solid var(--red);
+}
+.mini-title { overflow: visible; overflow-wrap: anywhere; }
+.card.mini .snippet,
+.card.mini::after {
+  background: repeating-linear-gradient(to bottom, transparent 0 calc(var(--line) - 1px), var(--rule) calc(var(--line) - 1px) var(--line));
+}
+.card.mini .snippet { margin-top: 0; }
+.card.mini::after { content: ""; flex: 1; min-height: var(--line); }
+.stitle { white-space: normal; overflow-wrap: anywhere; }
