@@ -9,8 +9,8 @@
   --accent: #2f5d8a;
   --done: #2e8b57;
   --slate: #2f3b4c;
-  --hand: "Patrick Hand", "Comic Sans MS", "Chalkboard SE", cursive;
-  --ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --hand: "Montserrat", system-ui, sans-serif;
+  --ui: "Montserrat", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
 * { box-sizing: border-box; }
@@ -86,8 +86,8 @@ button { font: inherit; color: inherit; }
 .card-head {
   height: var(--head);
   display: flex; align-items: flex-end;
-  padding: 0 12px 3px;
-  font-size: 1.2rem;
+  padding: 0 12px 5px;
+  font-size: 1rem; font-weight: 600;
   overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
 
@@ -114,7 +114,7 @@ button { font: inherit; color: inherit; }
 }
 .view-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .view-title h2 {
-  margin: 0; font: 1.7rem var(--hand);
+  margin: 0; font: 700 1.45rem var(--hand);
   overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
 
@@ -135,7 +135,7 @@ button { font: inherit; color: inherit; }
 .mini-title { overflow: hidden; text-overflow: ellipsis; }
 .snippet {
   margin: 2px 0 0; padding: 0 12px;
-  font-size: 1.05rem; line-height: var(--line); color: #3d4856;
+  font-size: .85rem; line-height: var(--line); color: #3d4856;
   white-space: pre-line;
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
 }
@@ -153,7 +153,7 @@ button { font: inherit; color: inherit; }
 .is-done { opacity: .72; }
 .is-done .mini-title { text-decoration: line-through; text-decoration-color: var(--red); }
 
-.empty { text-align: center; color: var(--muted); padding: 40px 24px; font: 1.35rem var(--hand); }
+.empty { text-align: center; color: var(--muted); padding: 40px 24px; font: 500 1.1rem var(--hand); }
 
 .fab {
   position: fixed; right: 20px; bottom: calc(22px + env(safe-area-inset-bottom)); z-index: 20;
@@ -165,8 +165,8 @@ button { font: inherit; color: inherit; }
 /* ---------- sign-in ---------- */
 .signin { display: grid; place-items: center; gap: 28px; padding: 56px 16px; }
 .hero-card { --head: 48px; --line: 30px; width: min(360px, 90vw); padding-bottom: 14px; transform: rotate(-1.5deg); }
-.hero-card .card-head { font-size: 1.6rem; }
-.hand { margin: 2px 0 0; padding: 0 16px; font: 1.35rem/var(--line) var(--hand); line-height: var(--line); }
+.hero-card .card-head { font-size: 1.35rem; font-weight: 700; }
+.hand { margin: 2px 0 0; padding: 0 16px; font: 1.05rem var(--hand); line-height: var(--line); }
 
 /* ---------- dialogs ---------- */
 .sheet {
@@ -178,17 +178,17 @@ button { font: inherit; color: inherit; }
 .small-sheet { width: min(420px, 94vw); }
 .sheet::backdrop { background: rgba(20,25,35,.55); }
 .sheet form { display: grid; gap: 14px; }
-.sheet-title { margin: 0; font: 1.5rem var(--hand); }
+.sheet-title { margin: 0; font: 700 1.3rem var(--hand); }
 .editor-card { --head: 52px; --line: 26px; padding-bottom: 6px; }
 .card-title-input {
   display: block; width: 100%; height: var(--head);
   border: 0; outline: none; background: transparent;
-  padding: 14px 14px 2px; font: 1.55rem var(--hand); color: var(--ink);
+  padding: 14px 14px 4px; font: 600 1.25rem var(--hand); color: var(--ink);
 }
 .card-notes-input {
   display: block; width: 100%; margin-top: 2px; min-height: calc(var(--line) * 6);
   border: 0; outline: none; background: transparent; resize: vertical;
-  padding: 0 14px; font: 1.2rem var(--hand); line-height: var(--line); color: #3d4856;
+  padding: 0 14px; font: 1rem var(--hand); line-height: var(--line); color: #3d4856;
 }
 .field { display: grid; gap: 6px; font-size: .85rem; font-weight: 600; color: var(--muted); }
 .field select, .text-input {
@@ -237,16 +237,16 @@ button { font: inherit; color: inherit; }
   height: calc(100% - var(--head) - 2px);
   display: grid; place-items: center; text-align: center;
   padding: 10px 22px 26px;
-  font-size: clamp(1.7rem, 6.5vw, 2.5rem); line-height: 1.15;
+  font-size: clamp(1.35rem, 5.5vw, 2.1rem); line-height: 1.2; font-weight: 600;
   overflow-wrap: anywhere;
 }
 .has-notes { position: absolute; right: 14px; bottom: 8px; font: .75rem var(--ui); color: var(--muted); }
-.card-head.small { font-size: 1.05rem; color: var(--muted); }
+.card-head.small { font-size: .9rem; color: var(--muted); }
 .big-notes {
   margin: 2px 0 0; padding: 0 18px 14px;
-  font-size: 1.3rem; line-height: var(--line); white-space: pre-wrap; overflow-wrap: anywhere;
+  font-size: 1.1rem; line-height: var(--line); white-space: pre-wrap; overflow-wrap: anywhere;
 }
-.cleared .card-head { font-size: 1.6rem; }
+.cleared .card-head { font-size: 1.3rem; }
 
 .flip-hint { margin: 10px 0 0; font-size: .8rem; opacity: .55; text-align: center; padding: 0 16px; }
 .flip-controls {
