@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Card Stack</title>
+  <meta name="theme-color" content="#2f3b4c">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Patrick+Hand&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect x='22' y='14' width='70' height='46' rx='4' fill='%239fb3cc'/><rect x='14' y='24' width='70' height='46' rx='4' fill='%23c9d6e6'/><rect x='6' y='34' width='70' height='46' rx='4' fill='%23fffdf7' stroke='%23e07b7b' stroke-width='3'/></svg>">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="logo" aria-hidden="true"></span>Card Stack</div>
+    <div id="account" class="account"></div>
+  </header>
+  <div id="banner" class="banner" hidden></div>
+
+  <section id="signin" class="signin" hidden>
+    <div class="card hero-card">
+      <div class="card-head">Card Stack</div>
+      <p class="hand">Write it on a card.<br>Flip through the stack.<br>Toss it when it's done.</p>
+    </div>
+    <button id="signinBtn" class="btn primary big">Sign in with Google</button>
+  </section>
+
+  <main id="app" hidden>
+    <nav id="tabs" class="tabs" aria-label="Piles"></nav>
+    <div class="toolbar">
+      <div class="view-title">
+        <h2 id="viewTitle"></h2>
+        <button id="deckEditBtn" class="btn ghost small" hidden>Edit pile</button>
+      </div>
+      <button id="flipBtn" class="btn primary">Flip through</button>
+    </div>
+    <div id="grid" class="grid"></div>
+    <div id="empty" class="empty" hidden></div>
+  </main>
+
+  <button id="fab" class="fab" aria-label="New card" hidden>+</button>
+
+  <!-- Card editor -->
+  <dialog id="editor" class="sheet">
+    <form id="editorForm">
+      <div class="card editor-card">
+        <input id="fTitle" class="card-title-input" placeholder="What needs doing?" maxlength="140" required autocomplete="off">
+        <textarea id="fNotes" class="card-notes-input" placeholder="Notes (optional)" rows="6"></textarea>
+      </div>
+      <label class="field">Pile
+        <select id="fDeck"></select>
+      </label>
+      <div id="editorMoves" class="row wrap">
+        <button type="button" class="btn ghost small" data-move="top">Save &amp; move to top</button>
+        <button type="button" class="btn ghost small" data-move="bottom">Save &amp; move to bottom</button>
+      </div>
+      <div class="row between">
+        <button type="button" id="fDelete" class="btn ghost danger">Delete</button>
+        <div class="row">
+          <button type="button" id="fCancel" class="btn ghost">Cancel</button>
+          <button type="submit" class="btn primary">Save</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Pile editor -->
+  <dialog id="deckDialog" class="sheet small-sheet">
+    <form id="deckForm">
+      <h3 id="dHeading" class="sheet-title">New pile</h3>
+      <input id="dName" class="text-input" placeholder="Pile name (e.g. Work, House, Errands)" maxlength="40" required autocomplete="off">
+      <div class="row between">
+        <button type="button" id="dDelete" class="btn ghost danger">Delete pile</button>
+        <div class="row">
+          <button type="button" id="dCancel" class="btn ghost">Cancel</button>
+          <button type="submit" class="btn primary">Save</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Flip-through mode -->
+  <div id="flip" class="flip" hidden>
+    <div class="flip-top">
+      <button id="flipClose" class="btn ghost light small">✕ Close</button>
+      <div id="flipCount" class="flip-count"></div>
+      <button id="flipEdit" class="btn ghost light small">Edit</button>
+    </div>
+    <div id="flipStage" class="flip-stage"></div>
+    <p class="flip-hint">Tap the card to flip it · swipe to move through the stack</p>
+    <div class="flip-controls">
+      <button id="flipPrev" class="btn round" aria-label="Previous card">‹</button>
+      <button id="flipLater" class="btn soft">Later ↓</button>
+      <button id="flipDone" class="btn done">✓ Done</button>
+      <button id="flipNext" class="btn round" aria-label="Next card">›</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

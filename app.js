@@ -1,0 +1,591 @@
+import { firebaseConfig } from "./firebase-config.js";
+
+const SDK = "https://www.gstatic.com/firebasejs/11.0.2/";
+const $ = (s) => document.querySelector(s);
+
+const state = { decks: [], cards: [], view: "all", loaded: false };
+let store = null;
+let unsubscribe = null;
+let editing = null;      // id of the card in the editor, or null for a new card
+let editingDeck = null;  // id of the pile in the pile editor, or null for a new pile
+let flip = null;         // { ids, i, flipped, view } while flip-through mode is open
+
+/* ---------------- small helpers ---------------- */
+
+function el(tag, attrs = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k === "class") n.className = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else n.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids.flat()) if (k != null && k !== false) n.append(k);
+  return n;
+}
+
+const newId = () =>
+  (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36))
+    .replace(/-/g, "").slice(0, 20);
+
+const deckById = (id) => (id ? state.decks.find((d) => d.id === id) : undefined);
+const sortedDecks = () => [...state.decks].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+const isActive = (c) => !c.done;
+const byOrder = (a, b) => (a.order ?? 0) - (b.order ?? 0);
+const findCard = (id) => state.cards.find((c) => c.id === id);
+const withoutId = ({ id, ...rest }) => rest;
+
+function orderBounds() {
+  const os = state.cards.filter(isActive).map((c) => c.order ?? 0);
+  return os.length ? { min: Math.min(...os), max: Math.max(...os) } : { min: 0, max: 0 };
+}
+
+function cardsFor(view) {
+  if (view === "done") {
+    return state.cards.filter((c) => c.done).sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0));
+  }
+  let list = state.cards.filter(isActive);
+  if (view === "unsorted") list = list.filter((c) => !deckById(c.deckId));
+  else if (view !== "all") list = list.filter((c) => c.deckId === view);
+  return list.sort(byOrder);
+}
+
+function viewName(v) {
+  if (v === "all") return "All cards";
+  if (v === "done") return "Done pile";
+  if (v === "unsorted") return "Unsorted";
+  return deckById(v)?.name ?? "Pile";
+}
+
+function safe(promise) {
+  Promise.resolve(promise).catch((e) => {
+    console.error(e);
+    banner(`Couldn't save that change: ${e.message}`, true);
+  });
+}
+
+function banner(msg, isError = false) {
+  const b = $("#banner");
+  b.textContent = msg;
+  b.classList.toggle("error", isError);
+  b.hidden = !msg;
+}
+
+let toastTimer;
+function toast(msg, undo) {
+  const t = $("#toast");
+  t.replaceChildren(
+    el("span", {}, msg),
+    undo ? el("button", { class: "toast-undo", onclick: () => { undo(); t.hidden = true; } }, "Undo") : null
+  );
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.hidden = true), 4000);
+}
+
+/* ---------------- storage: demo (this browser only) ---------------- */
+
+function makeLocalStore() {
+  const KEY = "cardstack-demo-v1";
+  let data = null;
+  try { data = JSON.parse(localStorage.getItem(KEY)); } catch {}
+  if (!data || !data.decks || !data.cards) data = seedDemo();
+  let listener = () => {};
+  const snapshot = () => ({
+    decks: Object.entries(data.decks).map(([id, d]) => ({ id, ...d })),
+    cards: Object.entries(data.cards).map(([id, c]) => ({ id, ...c })),
+  });
+  const save = () => {
+    try { localStorage.setItem(KEY, JSON.stringify(data)); } catch {}
+    listener(snapshot());
+  };
+  const patch = (bucket, id, p) => { if (data[bucket][id]) { Object.assign(data[bucket][id], p); save(); } };
+  return {
+    mode: "demo",
+    subscribe(fn) { listener = fn; fn(snapshot()); return () => (listener = () => {}); },
+    setDeck: async (id, d) => { data.decks[id] = { ...d }; save(); },
+    updateDeck: async (id, p) => patch("decks", id, p),
+    deleteDeck: async (id) => { delete data.decks[id]; save(); },
+    setCard: async (id, c) => { data.cards[id] = { ...c }; save(); },
+    updateCard: async (id, p) => patch("cards", id, p),
+    deleteCard: async (id) => { delete data.cards[id]; save(); },
+  };
+}
+
+function seedDemo() {
+  const now = Date.now();
+  const home = newId(), work = newId();
+  const card = (title, notes, deckId, order) => ({ title, notes, deckId, order, done: false, doneAt: null, createdAt: now });
+  return {
+    decks: { [home]: { name: "Home", order: 1, createdAt: now }, [work]: { name: "Work", order: 2, createdAt: now } },
+    cards: {
+      [newId()]: card("Tap me to edit", "Every card has a front (the task) and notes.\nChange the pile at the bottom of the editor.", home, 1),
+      [newId()]: card("Try Flip through", "Opens the stack one card at a time.\nTap a card to see its notes.\n✓ Done tosses it on the Done pile.\nLater sends it to the back.", home, 2),
+      [newId()]: card("Make a new pile", "Use + Pile in the tabs to sort cards into groups.", work, 3),
+    },
+  };
+}
+
+/* ---------------- storage: Firebase (synced, per signed-in user) ---------------- */
+
+function makeFirebaseStore(db, fs, uid) {
+  const decks = fs.collection(db, "users", uid, "decks");
+  const cards = fs.collection(db, "users", uid, "cards");
+  const rows = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  return {
+    mode: "cloud",
+    subscribe(fn, onError) {
+      let d = null, c = null;
+      const emit = () => d && c && fn({ decks: d, cards: c });
+      const u1 = fs.onSnapshot(decks, (s) => { d = rows(s); emit(); }, onError);
+      const u2 = fs.onSnapshot(cards, (s) => { c = rows(s); emit(); }, onError);
+      return () => { u1(); u2(); };
+    },
+    setDeck: (id, data) => fs.setDoc(fs.doc(decks, id), data),
+    updateDeck: (id, p) => fs.updateDoc(fs.doc(decks, id), p),
+    deleteDeck: (id) => fs.deleteDoc(fs.doc(decks, id)),
+    setCard: (id, data) => fs.setDoc(fs.doc(cards, id), data),
+    updateCard: (id, p) => fs.updateDoc(fs.doc(cards, id), p),
+    deleteCard: (id) => fs.deleteDoc(fs.doc(cards, id)),
+  };
+}
+
+/* ---------------- rendering ---------------- */
+
+function render() {
+  renderTabs();
+  renderGrid();
+  if (flip) renderFlip();
+}
+
+function renderTabs() {
+  const active = state.cards.filter(isActive);
+  const tab = (id, label, n, extra = "") =>
+    el("button", { class: `tab ${state.view === id ? "on" : ""} ${extra}`, onclick: () => setView(id) },
+      label, n != null ? el("span", { class: "count" }, String(n)) : null);
+
+  const tabs = [tab("all", "All", active.length)];
+  for (const d of sortedDecks()) tabs.push(tab(d.id, d.name, active.filter((c) => c.deckId === d.id).length));
+  const unsorted = active.filter((c) => !deckById(c.deckId)).length;
+  if ((unsorted && state.decks.length) || state.view === "unsorted") tabs.push(tab("unsorted", "Unsorted", unsorted));
+  tabs.push(el("button", { class: "tab add", onclick: () => openDeck(null) }, "+ Pile"));
+  tabs.push(tab("done", "Done", state.cards.length - active.length, "done-tab"));
+  $("#tabs").replaceChildren(...tabs);
+}
+
+function renderGrid() {
+  const v = state.view;
+  const list = cardsFor(v);
+  const isDone = v === "done";
+  $("#viewTitle").textContent = viewName(v);
+  $("#deckEditBtn").hidden = !deckById(v);
+  $("#flipBtn").hidden = isDone || !list.length;
+  $("#flipBtn").textContent = `Flip through (${list.length})`;
+  $("#grid").replaceChildren(...list.map((c) => miniCard(c, isDone)));
+  const empty = $("#empty");
+  empty.hidden = list.length > 0;
+  empty.textContent = !state.loaded ? "Loading your cards…"
+    : isDone ? "Nothing finished yet. Cards you complete land here."
+    : "No cards here yet. Tap + to write one.";
+}
+
+function miniCard(c, isDone) {
+  const pile = (state.view === "all" || isDone) ? deckById(c.deckId)?.name : null;
+  return el("article", {
+      class: `card mini ${isDone ? "is-done" : ""}`,
+      tabindex: "0",
+      onclick: () => openEditor(c.id),
+      onkeydown: (e) => { if (e.key === "Enter") openEditor(c.id); },
+    },
+    el("div", { class: "card-head" }, el("span", { class: "mini-title" }, c.title || "Untitled")),
+    c.notes ? el("p", { class: "snippet" }, c.notes) : null,
+    pile ? el("span", { class: "pile-tag" }, pile) : null,
+    isDone
+      ? el("button", { class: "mini-btn", title: "Put back in the stack", "aria-label": "Put back in the stack",
+          onclick: (e) => { e.stopPropagation(); restore(c); } }, "↺")
+      : el("button", { class: "mini-btn check", title: "Mark done", "aria-label": "Mark done",
+          onclick: (e) => { e.stopPropagation(); complete(c); } }, "✓")
+  );
+}
+
+function setView(v) {
+  state.view = v;
+  render();
+}
+
+/* ---------------- card actions ---------------- */
+
+function complete(c, onUndo) {
+  safe(store.updateCard(c.id, { done: true, doneAt: Date.now() }));
+  toast(`Done: ${c.title}`, () => {
+    safe(store.updateCard(c.id, { done: false, doneAt: null }));
+    onUndo?.();
+  });
+}
+
+function restore(c) {
+  safe(store.updateCard(c.id, { done: false, doneAt: null, order: orderBounds().max + 1 }));
+  toast("Back in the stack");
+}
+
+function openEditor(id) {
+  editing = id;
+  const c = id ? findCard(id) : null;
+  $("#fTitle").value = c?.title ?? "";
+  $("#fNotes").value = c?.notes ?? "";
+  const sel = $("#fDeck");
+  sel.replaceChildren(
+    el("option", { value: "" }, "Unsorted"),
+    ...sortedDecks().map((d) => el("option", { value: d.id }, d.name))
+  );
+  const fallback = flip ? flip.view : state.view;
+  sel.value = c ? (deckById(c.deckId) ? c.deckId : "") : (deckById(fallback) ? fallback : "");
+  $("#fDelete").hidden = !c;
+  $("#editorMoves").hidden = !c || c.done;
+  $("#editor").showModal();
+  if (!c) setTimeout(() => $("#fTitle").focus(), 60);
+}
+
+function saveEditor(extra = {}) {
+  const title = $("#fTitle").value.trim();
+  if (!title) { $("#fTitle").reportValidity(); return; }
+  const data = { title, notes: $("#fNotes").value.trimEnd(), deckId: $("#fDeck").value || null, ...extra };
+  if (editing) {
+    safe(store.updateCard(editing, data));
+  } else {
+    safe(store.setCard(newId(), {
+      order: orderBounds().max + 1, done: false, doneAt: null, createdAt: Date.now(), ...data,
+    }));
+  }
+  $("#editor").close();
+}
+
+function deleteEditing() {
+  const c = findCard(editing);
+  if (!c) return;
+  safe(store.deleteCard(c.id));
+  $("#editor").close();
+  toast("Card deleted", () => safe(store.setCard(c.id, withoutId(c))));
+}
+
+/* ---------------- pile actions ---------------- */
+
+function openDeck(id) {
+  editingDeck = id;
+  const d = deckById(id);
+  $("#dName").value = d?.name ?? "";
+  $("#dHeading").textContent = d ? "Edit pile" : "New pile";
+  $("#dDelete").hidden = !d;
+  $("#deckDialog").showModal();
+  setTimeout(() => $("#dName").focus(), 60);
+}
+
+function saveDeck() {
+  const name = $("#dName").value.trim();
+  if (!name) return;
+  if (editingDeck) {
+    safe(store.updateDeck(editingDeck, { name }));
+  } else {
+    const id = newId();
+    state.view = id;
+    safe(store.setDeck(id, { name, order: Date.now(), createdAt: Date.now() }));
+  }
+  $("#deckDialog").close();
+  render();
+}
+
+function deleteDeck() {
+  const d = deckById(editingDeck);
+  if (!d) return;
+  const cards = state.cards.filter((c) => c.deckId === d.id);
+  const msg = cards.length
+    ? `Delete the "${d.name}" pile? Its ${cards.length} card${cards.length === 1 ? "" : "s"} will move to Unsorted.`
+    : `Delete the "${d.name}" pile?`;
+  if (!confirm(msg)) return;
+  cards.forEach((c) => safe(store.updateCard(c.id, { deckId: null })));
+  safe(store.deleteDeck(d.id));
+  state.view = "all";
+  $("#deckDialog").close();
+  render();
+}
+
+/* ---------------- flip-through mode ---------------- */
+
+function openFlip() {
+  const list = cardsFor(state.view);
+  if (!list.length) return;
+  flip = { ids: list.map((c) => c.id), i: 0, flipped: false, view: state.view };
+  $("#flip").hidden = false;
+  document.body.classList.add("no-scroll");
+  renderFlip("in-up");
+}
+
+function closeFlip() {
+  flip = null;
+  $("#flip").hidden = true;
+  document.body.classList.remove("no-scroll");
+}
+
+function renderFlip(anim) {
+  // Drop cards that were finished or deleted (here or on another device).
+  flip.ids = flip.ids.filter((id) => { const c = findCard(id); return c && !c.done; });
+  const n = flip.ids.length;
+  flip.i = Math.max(0, Math.min(flip.i, n - 1));
+
+  $("#flipCount").textContent = n ? `${flip.i + 1} of ${n} · ${viewName(flip.view)}` : viewName(flip.view);
+  $("#flipPrev").disabled = !n || flip.i === 0;
+  $("#flipNext").disabled = !n || flip.i >= n - 1;
+  $("#flipLater").disabled = n < 2;
+  $("#flipDone").disabled = !n;
+  $("#flipEdit").hidden = !n;
+
+  const stage = $("#flipStage");
+  if (!n) {
+    stage.dataset.key = "";
+    stage.replaceChildren(el("div", { class: "flip-card in-up" },
+      el("div", { class: "card big face cleared" },
+        el("div", { class: "card-head" }, "Stack cleared"),
+        el("p", { class: "big-notes" }, "Every card in this stack is done. Nice work."))));
+    return;
+  }
+
+  const c = findCard(flip.ids[flip.i]);
+  const pile = deckById(c.deckId)?.name ?? "Unsorted";
+  const key = [c.id, c.title, c.notes, pile].join("|");
+  const existing = stage.querySelector(".flip-card");
+  if (existing && stage.dataset.key === key && !anim) {
+    existing.classList.toggle("flipped", flip.flipped);
+    return;
+  }
+  stage.dataset.key = key;
+  stage.replaceChildren(el("div", {
+      class: `flip-card ${flip.flipped ? "flipped" : ""} ${anim ?? ""}`,
+      role: "button",
+      "aria-label": "Flip card",
+      onclick: toggleFlip,
+    },
+    el("div", { class: "flip-inner" },
+      el("div", { class: "card big face front" },
+        el("div", { class: "card-head" }, el("span", { class: "pile-tag" }, pile)),
+        el("div", { class: "big-title" }, c.title),
+        c.notes ? el("span", { class: "has-notes" }, "notes on back ↻") : null),
+      el("div", { class: "card big face back" },
+        el("div", { class: "card-head small" }, c.title),
+        el("div", { class: "big-notes" }, c.notes || "No notes on this card.")))
+  ));
+}
+
+let swallowClick = false;
+function toggleFlip() {
+  if (swallowClick) { swallowClick = false; return; }
+  flip.flipped = !flip.flipped;
+  $("#flipStage .flip-card")?.classList.toggle("flipped", flip.flipped);
+}
+
+function go(step) {
+  if (!flip) return;
+  const j = flip.i + step;
+  if (j < 0 || j >= flip.ids.length) return;
+  flip.i = j;
+  flip.flipped = false;
+  renderFlip(step > 0 ? "in-right" : "in-left");
+}
+
+function flipDone() {
+  if (!flip?.ids.length) return;
+  const id = flip.ids[flip.i];
+  const c = findCard(id);
+  if (!c) return;
+  $("#flipStage .flip-card")?.classList.add("toss");
+  $("#flipDone").disabled = true;
+  setTimeout(() => {
+    if (!flip) return;
+    const at = flip.i;
+    flip.ids.splice(at, 1);
+    flip.flipped = false;
+    complete(c, () => { if (flip) { flip.ids.splice(at, 0, id); flip.i = at; renderFlip("in-up"); } });
+    renderFlip("in-up");
+  }, 260);
+}
+
+function flipLater() {
+  if (!flip || flip.ids.length < 2) return;
+  const wasLast = flip.i === flip.ids.length - 1;
+  const [id] = flip.ids.splice(flip.i, 1);
+  flip.ids.push(id);
+  if (wasLast) flip.i = 0;
+  flip.flipped = false;
+  safe(store.updateCard(id, { order: orderBounds().max + 1 }));
+  renderFlip("in-right");
+  toast("Moved to the back of the stack");
+}
+
+/* ---------------- wiring ---------------- */
+
+function wireEvents() {
+  $("#fab").onclick = () => openEditor(null);
+  $("#flipBtn").onclick = openFlip;
+  $("#deckEditBtn").onclick = () => openDeck(state.view);
+
+  $("#editorForm").addEventListener("submit", (e) => { e.preventDefault(); saveEditor(); });
+  $("#fCancel").onclick = () => $("#editor").close();
+  $("#fDelete").onclick = deleteEditing;
+  $("#editorMoves").addEventListener("click", (e) => {
+    const m = e.target.closest("[data-move]")?.dataset.move;
+    if (!m) return;
+    const { min, max } = orderBounds();
+    saveEditor({ order: m === "top" ? min - 1 : max + 1 });
+    toast(m === "top" ? "Moved to the top of the stack" : "Moved to the bottom of the stack");
+  });
+
+  $("#deckForm").addEventListener("submit", (e) => { e.preventDefault(); saveDeck(); });
+  $("#dCancel").onclick = () => $("#deckDialog").close();
+  $("#dDelete").onclick = deleteDeck;
+
+  // Tap outside a dialog to close it.
+  for (const d of document.querySelectorAll("dialog")) {
+    d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
+  }
+
+  $("#flipClose").onclick = closeFlip;
+  $("#flipEdit").onclick = () => flip?.ids.length && openEditor(flip.ids[flip.i]);
+  $("#flipPrev").onclick = () => go(-1);
+  $("#flipNext").onclick = () => go(1);
+  $("#flipDone").onclick = flipDone;
+  $("#flipLater").onclick = flipLater;
+
+  // Swipe left/right in flip mode.
+  let sx = 0, sy = 0;
+  const stage = $("#flipStage");
+  stage.addEventListener("touchstart", (e) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+  stage.addEventListener("touchend", (e) => {
+    const dx = e.changedTouches[0].clientX - sx;
+    const dy = e.changedTouches[0].clientY - sy;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) {
+      swallowClick = true;
+      setTimeout(() => (swallowClick = false), 400);
+      go(dx < 0 ? 1 : -1);
+    }
+  });
+
+  // Keyboard shortcuts in flip mode.
+  document.addEventListener("keydown", (e) => {
+    if (!flip || document.querySelector("dialog[open]")) return;
+    if (e.key === "ArrowRight") go(1);
+    else if (e.key === "ArrowLeft") go(-1);
+    else if (e.key === " ") { e.preventDefault(); toggleFlip(); }
+    else if (e.key === "Escape") closeFlip();
+    else if (e.key.toLowerCase() === "d") flipDone();
+    else if (e.key.toLowerCase() === "l") flipLater();
+  });
+}
+
+function start(s) {
+  store = s;
+  Object.assign(state, { decks: [], cards: [], view: "all", loaded: false });
+  $("#signin").hidden = true;
+  $("#app").hidden = false;
+  $("#fab").hidden = false;
+  render();
+  unsubscribe = store.subscribe(
+    (data) => {
+      const viewWasDeck = state.decks.some((d) => d.id === state.view);
+      state.decks = data.decks;
+      state.cards = data.cards;
+      state.loaded = true;
+      if (viewWasDeck && !deckById(state.view)) state.view = "all"; // pile deleted elsewhere
+      render();
+    },
+    (err) => {
+      console.error(err);
+      banner(err.code === "permission-denied"
+        ? "Firebase blocked access to your cards. Make sure you published the rules from firestore.rules."
+        : `Couldn't load your cards: ${err.message}`, true);
+    }
+  );
+}
+
+function stop() {
+  unsubscribe?.();
+  unsubscribe = null;
+  store = null;
+  if (flip) closeFlip();
+  $("#app").hidden = true;
+  $("#fab").hidden = true;
+}
+
+function renderAccount(user, onSignOut) {
+  const a = $("#account");
+  if (user) {
+    a.replaceChildren(
+      el("span", { class: "who" }, user.displayName?.split(" ")[0] || user.email || ""),
+      el("button", { class: "btn ghost light small", onclick: onSignOut }, "Sign out"));
+  } else if (store?.mode === "demo") {
+    a.replaceChildren(el("span", { class: "chip" }, "Demo"));
+  } else {
+    a.replaceChildren();
+  }
+}
+
+async function init() {
+  wireEvents();
+
+  if (!firebaseConfig.apiKey || !firebaseConfig.projectId) {
+    banner("Demo mode: cards are saved in this browser only. Add your Firebase settings to firebase-config.js to sync across devices.");
+    start(makeLocalStore());
+    renderAccount(null);
+    return;
+  }
+
+  try {
+    const [appMod, authMod, fsMod] = await Promise.all([
+      import(SDK + "firebase-app.js"),
+      import(SDK + "firebase-auth.js"),
+      import(SDK + "firebase-firestore.js"),
+    ]);
+    const app = appMod.initializeApp(firebaseConfig);
+    const auth = authMod.getAuth(app);
+    let db;
+    try {
+      // Offline cache: the app keeps working with no signal and syncs when you're back online.
+      db = fsMod.initializeFirestore(app, {
+        localCache: fsMod.persistentLocalCache({ tabManager: fsMod.persistentMultipleTabManager() }),
+      });
+    } catch {
+      db = fsMod.getFirestore(app);
+    }
+
+    $("#signinBtn").onclick = async () => {
+      const provider = new authMod.GoogleAuthProvider();
+      try {
+        await authMod.signInWithPopup(auth, provider);
+      } catch (e) {
+        if (e.code === "auth/popup-blocked" || e.code === "auth/operation-not-supported-in-this-environment") {
+          return authMod.signInWithRedirect(auth, provider);
+        }
+        if (e.code === "auth/unauthorized-domain") {
+          banner(`Sign-in isn't allowed from ${location.hostname} yet. In Firebase, go to Authentication → Settings → Authorized domains and add it.`, true);
+        } else if (e.code !== "auth/popup-closed-by-user" && e.code !== "auth/cancelled-popup-request") {
+          banner(`Sign-in failed: ${e.message}`, true);
+        }
+      }
+    };
+
+    authMod.onAuthStateChanged(auth, (user) => {
+      stop();
+      if (user) {
+        banner("");
+        start(makeFirebaseStore(db, fsMod, user.uid));
+        renderAccount(user, () => authMod.signOut(auth));
+      } else {
+        $("#signin").hidden = false;
+        renderAccount(null);
+      }
+    });
+  } catch (e) {
+    console.error(e);
+    banner(`Couldn't load Firebase: ${e.message}`, true);
+  }
+}
+
+init();
