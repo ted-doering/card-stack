@@ -1,4 +1,4 @@
-import * as config from "./firebase-config.js?v=4";
+import * as config from "./firebase-config.js?v=5";
 
 const firebaseConfig = config.firebaseConfig;
 const giphyApiKey = config.giphyApiKey || "";
