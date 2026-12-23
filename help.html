@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>How to use Card Stack</title>
+  <meta name="claude:search" content="A how-to guide for Card Stack, a to-do list built like paper index cards. It explains making cards, sorting them into piles, building ordered stacks, flipping through cards, the Done pile and the celebrations. Each section is laid out as a lined index card.">
+  <meta name="theme-color" content="#2f3b4c">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css?v=7">
+  <style>
+    .help { max-width: 720px; margin: 0 auto; padding: 18px 16px 40px; }
+    .help h1 { font: 700 clamp(1.7rem, 6vw, 2.3rem)/1.1 var(--ui); margin: 10px 0 6px; }
+    .lead { margin: 0 0 18px; color: var(--muted); font-size: 1.02rem; line-height: 1.5; }
+    .jump { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 18px; scrollbar-width: none; }
+    .jump a { flex: none; text-decoration: none; color: var(--ink); background: rgba(255,255,255,.65);
+      padding: .45rem .85rem; border-radius: 999px; font-weight: 600; font-size: .88rem; }
+    .hcard { --head: 46px; --line: 28px; margin: 0 0 22px; padding-bottom: 12px; scroll-margin-top: 70px; }
+    .hcard:nth-of-type(odd) { transform: rotate(-.4deg); }
+    .hcard:nth-of-type(even) { transform: rotate(.35deg); }
+    .hcard .card-head { font-size: 1.15rem; font-weight: 700; gap: 10px; }
+    .hcard .card-head .em { font-size: 1.25rem; }
+    .hcard ol, .hcard ul, .hcard p { margin: 2px 0 0; padding: 0 18px 0 40px; line-height: var(--line); font-size: .95rem; }
+    .hcard p { padding-left: 18px; }
+    .hcard li { padding-left: 2px; }
+    .hcard b { font-weight: 700; }
+    .k { display: inline-block; padding: 0 .45em; border-radius: 5px; background: #eef2f8; border: 1px solid #d5deea;
+      font-weight: 600; font-size: .85em; line-height: 1.5; }
+    .back { display: inline-flex; align-items: center; gap: 6px; color: #fff; text-decoration: none; font-weight: 600; font-size: .9rem; }
+    .foot { text-align: center; margin-top: 26px; }
+    .foot a { text-decoration: none; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="logo" aria-hidden="true"></span>Card Stack</div>
+    <a class="back" href="./">← Back to my cards</a>
+  </header>
+
+  <main class="help">
+    <h1>How to use Card Stack</h1>
+    <p class="lead">Write each task on a card, sort the cards into piles, line some up in a stack, then flip through them one at a time.</p>
+
+    <nav class="jump" aria-label="Sections">
+      <a href="#start">Getting started</a>
+      <a href="#cards">Cards</a>
+      <a href="#piles">Piles</a>
+      <a href="#stacks">Stacks</a>
+      <a href="#flip">Flipping through</a>
+      <a href="#done">Done pile</a>
+      <a href="#tips">Tips</a>
+    </nav>
+
+    <section id="start" class="card hcard">
+      <div class="card-head"><span class="em">👋</span>Getting started</div>
+      <ol>
+        <li>Tap <b>Sign in with Google</b>. Your cards are saved to your account.</li>
+        <li>Sign in with the same account on your phone and computer, and your cards stay in sync.</li>
+        <li>On your phone, tap <b>Share → Add to Home Screen</b> so it opens like an app.</li>
+      </ol>
+    </section>
+
+    <section id="cards" class="card hcard">
+      <div class="card-head"><span class="em">📝</span>Making a card</div>
+      <ol>
+        <li>Tap the round <b>+</b> button in the bottom corner.</li>
+        <li>Write the task on the top line, like <i>Call the plumber</i>.</li>
+        <li>Add any notes on the lines below. Notes show on the back of the card.</li>
+        <li>Choose a <b>Pile</b> and, if you want, a <b>Stack</b>, then tap <b>Save</b>.</li>
+      </ol>
+      <p>Tap any card to edit it, move it to the top or bottom, or delete it.</p>
+    </section>
+
+    <section id="piles" class="card hcard">
+      <div class="card-head"><span class="em">🗂️</span>Piles: sorting by kind</div>
+      <ul>
+        <li>Piles group cards by type, like <b>Home</b>, <b>Work</b> or <b>Errands</b>.</li>
+        <li>Tap <b>+ Pile</b> in the row of tabs to make one.</li>
+        <li>Tap a pile's tab to see just its cards. <b>All</b> shows everything.</li>
+        <li>To rename or delete a pile, open it and tap <b>Edit pile</b>. Deleting a pile keeps its cards. They move to <b>Unsorted</b>.</li>
+        <li>Tap <b>Flip through</b> to go through the pile you're looking at.</li>
+      </ul>
+    </section>
+
+    <section id="stacks" class="card hcard">
+      <div class="card-head"><span class="em">📚</span>Stacks: your plan for a session</div>
+      <ol>
+        <li>Switch to <b>Stacks</b> at the top of the screen.</li>
+        <li>Tap <b>+ Stack</b> and name it, like <i>Today</i> or <i>Saturday chores</i>.</li>
+        <li>Tap <b>+ Add cards to this stack</b> and check the cards you want, from any pile.</li>
+        <li>Drag the <b>⠿</b> handle to put the cards in the order you'll do them.</li>
+        <li>Tap <b>▶ Start working</b> to flip through them in that order.</li>
+      </ol>
+      <p>A card can be in one pile and one stack at once. Tap <b>×</b> to take it out of a stack. It stays in its pile.</p>
+    </section>
+
+    <section id="flip" class="card hcard">
+      <div class="card-head"><span class="em">🃏</span>Flipping through</div>
+      <ul>
+        <li><b>Tap the card</b> to flip it over and read the notes.</li>
+        <li><b>Swipe</b> left or right, or use <b>‹ ›</b>, to move through the stack.</li>
+        <li><b>✓ Done</b> tosses the card onto the Done pile.</li>
+        <li><b>Later ↓</b> sends it to the back of the stack for another pass.</li>
+        <li><b>Edit</b> at the top changes the card without leaving.</li>
+      </ul>
+      <p>On a computer: <span class="k">←</span> <span class="k">→</span> move, <span class="k">Space</span> flips, <span class="k">D</span> is Done, <span class="k">L</span> is Later, <span class="k">Esc</span> closes.</p>
+    </section>
+
+    <section id="done" class="card hcard">
+      <div class="card-head"><span class="em">🎉</span>Done pile and celebrations</div>
+      <ul>
+        <li>Every finished card gets a big <b>👍</b>.</li>
+        <li>Clear the last card in a pile or stack and you get <b>confetti and a party GIF</b>.</li>
+        <li>Finished cards go to the <b>Done</b> tab. Tap <b>↺</b> on one to put it back in the stack.</li>
+        <li>Mark something done by mistake? Tap <b>Undo</b> in the message at the bottom.</li>
+      </ul>
+    </section>
+
+    <section id="tips" class="card hcard">
+      <div class="card-head"><span class="em">💡</span>Tips</div>
+      <ul>
+        <li>Keep the front short, the way you'd write it on a real card. Put the details in notes.</li>
+        <li>Build a <b>Today</b> stack each morning with the few cards that matter most.</li>
+        <li>It works without signal. Changes sync when you're back online.</li>
+        <li>You can tap ✓ on a card in the grid to finish it without flipping through.</li>
+      </ul>
+    </section>
+
+    <p class="foot"><a class="btn primary big" href="./">Back to my cards</a></p>
+  </main>
+</body>
+</html>
