@@ -1,4 +1,7 @@
-import { firebaseConfig } from "./firebase-config.js";
+import * as config from "./firebase-config.js";
+
+const firebaseConfig = config.firebaseConfig;
+const giphyApiKey = config.giphyApiKey || "";
 
 const SDK = "https://www.gstatic.com/firebasejs/11.0.2/";
 const $ = (s) => document.querySelector(s);
@@ -213,10 +216,101 @@ function setView(v) {
   render();
 }
 
+/* ---------------- celebrations ---------------- */
+
+const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
+function thumbsUp() {
+  const t = el("div", { class: "thumbs", "aria-hidden": "true" }, "👍");
+  document.body.append(t);
+  setTimeout(() => t.remove(), 1000);
+}
+
+const CHEERS = ["Look at you go!", "Pile crushed.", "That's how it's done.", "Dad would be proud.", "Nothing left but the high fives.", "Take a victory lap."];
+const GIF_TAGS = ["party", "celebrate", "happy dance", "confetti", "you did it", "high five", "victory dance"];
+
+async function randomGif() {
+  if (!giphyApiKey) return null;
+  try {
+    const url = `https://api.giphy.com/v1/gifs/random?api_key=${encodeURIComponent(giphyApiKey)}&tag=${encodeURIComponent(pick(GIF_TAGS))}&rating=g`;
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const img = (await res.json())?.data?.images;
+    return img?.downsized_medium?.url || img?.fixed_height?.url || img?.original?.url || null;
+  } catch {
+    return null;
+  }
+}
+
+function closeParty() {
+  document.querySelector(".party")?.remove();
+}
+
+async function party(title) {
+  closeParty();
+  const media = el("div", { class: "party-media" }, el("div", { class: "party-emoji" }, "🎉"));
+  const box = el("div", { class: "party", role: "dialog", "aria-label": title, onclick: closeParty },
+    el("canvas", { class: "confetti", "aria-hidden": "true" }),
+    el("div", { class: "card party-card" },
+      el("div", { class: "card-head" }, title),
+      media,
+      el("p", { class: "party-sub" }, pick(CHEERS)),
+      el("button", { class: "btn primary" }, "Keep going")));
+  document.body.append(box);
+  if (!reduceMotion()) confetti(box.querySelector("canvas"));
+  const gif = await randomGif();
+  if (gif && box.isConnected) {
+    const img = el("img", { src: gif, alt: "Party GIF" });
+    img.onload = () => media.replaceChildren(img);
+  }
+}
+
+function confetti(canvas) {
+  const ctx = canvas.getContext("2d");
+  const dpr = devicePixelRatio || 1;
+  const W = innerWidth, H = innerHeight;
+  canvas.width = W * dpr; canvas.height = H * dpr;
+  ctx.scale(dpr, dpr);
+  const colors = ["#e07b7b", "#2f5d8a", "#2e8b57", "#f2c14e", "#9fb3cc", "#ff8fb1", "#ffffff"];
+  const burst = (x, dir) => Array.from({ length: 110 }, () => ({
+    x, y: H * 0.75,
+    vx: dir * (Math.random() * 9 + 3) + (Math.random() - 0.5) * 4,
+    vy: -(Math.random() * 15 + 10),
+    w: 6 + Math.random() * 6, h: 9 + Math.random() * 8,
+    r: Math.random() * 6, vr: (Math.random() - 0.5) * 0.35,
+    c: pick(colors),
+  }));
+  const ps = [...burst(W * 0.1, 1), ...burst(W * 0.9, -1)];
+  const frame = () => {
+    if (!canvas.isConnected) return;
+    ctx.clearRect(0, 0, W, H);
+    let alive = 0;
+    for (const p of ps) {
+      p.vy += 0.32; p.vx *= 0.985; p.x += p.vx; p.y += p.vy; p.r += p.vr;
+      if (p.y > H + 30) continue;
+      alive++;
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.r);
+      ctx.fillStyle = p.c;
+      ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h * Math.cos(p.r * 2));
+      ctx.restore();
+    }
+    if (alive) requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+
 /* ---------------- card actions ---------------- */
 
 function complete(c, onUndo) {
+  const others = state.cards.filter((x) => !x.done && x.id !== c.id);
+  const pile = deckById(c.deckId);
   safe(store.updateCard(c.id, { done: true, doneAt: Date.now() }));
+  thumbsUp();
+  if (!others.length) setTimeout(() => party("Everything's done!"), 700);
+  else if (pile && !others.some((x) => x.deckId === pile.id)) setTimeout(() => party(`${pile.name} pile cleared!`), 700);
   toast(`Done: ${c.title}`, () => {
     safe(store.updateCard(c.id, { done: false, doneAt: null }));
     onUndo?.();
@@ -470,6 +564,7 @@ function wireEvents() {
 
   // Keyboard shortcuts in flip mode.
   document.addEventListener("keydown", (e) => {
+    if (document.querySelector(".party")) { if (e.key === "Escape" || e.key === "Enter") closeParty(); return; }
     if (!flip || document.querySelector("dialog[open]")) return;
     if (e.key === "ArrowRight") go(1);
     else if (e.key === "ArrowLeft") go(-1);
