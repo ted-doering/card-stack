@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=8">
+  <link rel="stylesheet" href="styles.css?v=9">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect x='22' y='14' width='70' height='46' rx='4' fill='%239fb3cc'/><rect x='14' y='24' width='70' height='46' rx='4' fill='%23c9d6e6'/><rect x='6' y='34' width='70' height='46' rx='4' fill='%23fffdf7' stroke='%23e07b7b' stroke-width='3'/></svg>">
 </head>
 <body>
@@ -83,6 +83,15 @@
           <select id="fStack"></select>
         </label>
       </div>
+      <div id="snoozeBox" class="snooze">
+        <div class="snooze-head">⏰ Save for later</div>
+        <div id="snoozeChips" class="chips"></div>
+        <div class="row">
+          <input type="datetime-local" id="fSnooze" class="text-input" aria-label="Date and time it comes back">
+          <button type="button" id="snoozeClear" class="btn ghost small">Clear</button>
+        </div>
+        <p id="snoozeStatus" class="snooze-status"></p>
+      </div>
       <div id="editorMoves" class="row wrap">
         <button type="button" class="btn ghost small" data-move="top">Save &amp; move to top</button>
         <button type="button" class="btn ghost small" data-move="bottom">Save &amp; move to bottom</button>
@@ -91,7 +100,7 @@
         <button type="button" id="fDelete" class="btn ghost danger">Delete</button>
         <div class="row">
           <button type="button" id="fCancel" class="btn ghost">Cancel</button>
-          <button type="submit" class="btn primary">Save</button>
+          <button type="submit" id="fSave" class="btn primary">Save</button>
         </div>
       </div>
     </form>
@@ -132,13 +141,16 @@
     <div class="flip-top">
       <button id="flipClose" class="btn ghost light small">✕ Close</button>
       <div id="flipCount" class="flip-count"></div>
-      <button id="flipEdit" class="btn ghost light small">Edit</button>
+      <div class="row">
+        <button id="flipSnooze" class="btn ghost light small" aria-label="Save for later">⏰ Later</button>
+        <button id="flipEdit" class="btn ghost light small">Edit</button>
+      </div>
     </div>
     <div id="flipStage" class="flip-stage"></div>
     <p class="flip-hint">Tap the card to flip it · swipe to move through the stack</p>
     <div class="flip-controls">
       <button id="flipPrev" class="btn round" aria-label="Previous card">‹</button>
-      <button id="flipLater" class="btn soft">Later ↓</button>
+      <button id="flipLater" class="btn soft">Skip ↓</button>
       <button id="flipDone" class="btn done">✓ Done</button>
       <button id="flipNext" class="btn round" aria-label="Next card">›</button>
     </div>
@@ -146,6 +158,6 @@
 
   <div id="toast" class="toast" hidden></div>
 
-  <script type="module" src="app.js?v=8"></script>
+  <script type="module" src="app.js?v=9"></script>
 </body>
 </html>

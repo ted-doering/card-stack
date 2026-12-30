@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=8">
+  <link rel="stylesheet" href="styles.css?v=9">
   <style>
     .help { max-width: 720px; margin: 0 auto; padding: 18px 16px 40px; }
     .help h1 { font: 700 clamp(1.7rem, 6vw, 2.3rem)/1.1 var(--ui); margin: 10px 0 6px; }
@@ -49,6 +49,7 @@
       <a href="#piles">Piles</a>
       <a href="#stacks">Stacks</a>
       <a href="#flip">Flipping through</a>
+      <a href="#later">Save for later</a>
       <a href="#done">Done pile</a>
       <a href="#tips">Tips</a>
     </nav>
@@ -102,10 +103,25 @@
         <li><b>Tap the card</b> to flip it over and read the notes.</li>
         <li><b>Swipe</b> left or right, or use <b>‹ ›</b>, to move through the stack.</li>
         <li><b>✓ Done</b> tosses the card onto the Done pile.</li>
-        <li><b>Later ↓</b> sends it to the back of the stack for another pass.</li>
+        <li><b>Skip ↓</b> sends it to the back of the stack for another pass.</li>
+        <li><b>⏰ Later</b> at the top hides the card until a time you pick.</li>
         <li><b>Edit</b> at the top changes the card without leaving.</li>
       </ul>
-      <p>On a computer: <span class="k">←</span> <span class="k">→</span> move, <span class="k">Space</span> flips, <span class="k">D</span> is Done, <span class="k">L</span> is Later, <span class="k">Esc</span> closes.</p>
+      <p>On a computer: <span class="k">←</span> <span class="k">→</span> move, <span class="k">Space</span> flips, <span class="k">D</span> is Done, <span class="k">L</span> is Skip, <span class="k">Esc</span> closes.</p>
+    </section>
+
+    <section id="later" class="card hcard">
+      <div class="card-head"><span class="em">⏰</span>Save for later</div>
+      <ol>
+        <li>Open a card. Or, while flipping through, tap <b>⏰ Later</b>.</li>
+        <li>Under <b>Save for later</b>, tap a quick time like <b>Tomorrow 8 AM</b>, or pick any date and time.</li>
+        <li>Tap <b>Save for later</b>. The card hides from your piles and stacks.</li>
+      </ol>
+      <ul>
+        <li>When the time comes, the card moves back to the <b>top of its pile</b> with a green <b>Back from later</b> tag.</li>
+        <li>The <b>⏰ Later</b> tab lists everything that's scheduled and when it comes back. Tap <b>↩</b> to bring one back now.</li>
+        <li>To change the time, open the card and pick a new one. Tap <b>Clear</b> to bring it back right away.</li>
+      </ul>
     </section>
 
     <section id="done" class="card hcard">

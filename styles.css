@@ -394,3 +394,29 @@ button { font: inherit; color: inherit; }
 .card.mini .snippet { margin-top: 0; }
 .card.mini::after { content: ""; flex: 1; min-height: var(--line); }
 .stitle { white-space: normal; overflow-wrap: anywhere; }
+
+/* ---------- save for later ---------- */
+.snooze { display: grid; gap: 8px; padding: 12px; border-radius: 12px; background: rgba(255,255,255,.55); }
+.snooze-head { font-weight: 700; font-size: .92rem; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip-btn {
+  border: 1.5px solid rgba(35,48,63,.2); background: #fff; border-radius: 999px;
+  padding: .4rem .75rem; font: 600 .82rem var(--ui); cursor: pointer; color: var(--ink);
+}
+.chip-btn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.snooze .text-input { flex: 1; min-width: 0; font-size: 16px; }
+.snooze-status { margin: 0; font-size: .85rem; color: var(--muted); }
+.snooze-status.warn { color: #b23b3b; }
+.when-tag {
+  margin: 6px 12px 0; align-self: flex-start;
+  font: 600 .72rem var(--ui); color: #7a4f00; background: #fff1c9;
+  padding: 2px 8px; border-radius: 999px;
+}
+.when-tag.back { color: #1f6b43; background: #dff3e6; }
+.is-later { opacity: .85; }
+.tab.later-tab:not(.on) { color: #7a4f00; }
+.sheet form { grid-template-columns: minmax(0, 1fr); }
+.sheet form > *, .two > *, .snooze > * { min-width: 0; }
+.field select { width: 100%; min-width: 0; }
+.snooze .row { flex-wrap: nowrap; }
+.snooze input[type="datetime-local"] { width: 100%; min-width: 0; }

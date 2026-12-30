@@ -1,4 +1,4 @@
-import * as config from "./firebase-config.js?v=8";
+import * as config from "./firebase-config.js?v=9";
 
 const firebaseConfig = config.firebaseConfig;
 const giphyApiKey = config.giphyApiKey || "";
@@ -38,7 +38,11 @@ const deckById = (id) => (id ? state.decks.find((d) => d.id === id) : undefined)
 const sortedDecks = () => [...state.decks].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 const stackById = (id) => (id ? state.stacks.find((s) => s.id === id) : undefined);
 const sortedStacks = () => [...state.stacks].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-const isActive = (c) => !c.done;
+const isSnoozed = (c) => !c.done && c.snoozeUntil > Date.now();
+const isActive = (c) => !c.done && !isSnoozed(c);
+const isLater = (c) => isSnoozed(c);
+const fmtWhen = (ts) => new Intl.DateTimeFormat(undefined,
+  { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(ts);
 const byOrder = (a, b) => (a.order ?? 0) - (b.order ?? 0);
 const findCard = (id) => state.cards.find((c) => c.id === id);
 const withoutId = ({ id, ...rest }) => rest;
@@ -59,6 +63,9 @@ function nextStackOrder(stackId) {
 }
 
 function cardsFor(view) {
+  if (view === "later") {
+    return state.cards.filter(isLater).sort((a, b) => a.snoozeUntil - b.snoozeUntil);
+  }
   if (view === "done") {
     return state.cards.filter((c) => c.done).sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0));
   }
@@ -71,6 +78,7 @@ function cardsFor(view) {
 function viewName(v) {
   if (v === "all") return "All cards";
   if (v === "done") return "Done pile";
+  if (v === "later") return "Saved for later";
   if (v === "unsorted") return "Unsorted";
   return deckById(v)?.name ?? "Pile";
 }
@@ -92,10 +100,8 @@ function banner(msg, isError = false) {
 let toastTimer;
 function toast(msg, undo) {
   const t = $("#toast");
-  t.replaceChildren(
-    el("span", {}, msg),
-    undo ? el("button", { class: "toast-undo", onclick: () => { undo(); t.hidden = true; } }, "Undo") : null
-  );
+  t.replaceChildren(el("span", {}, msg));
+  if (undo) t.append(el("button", { class: "toast-undo", onclick: () => { undo(); t.hidden = true; } }, "Undo"));
   t.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => (t.hidden = true), 4000);
@@ -355,7 +361,9 @@ function renderTabs() {
   const unsorted = active.filter((c) => !deckById(c.deckId)).length;
   if ((unsorted && state.decks.length) || state.view === "unsorted") tabs.push(tab("unsorted", "Unsorted", unsorted));
   tabs.push(el("button", { class: "tab add", onclick: () => openDeck(null, "pile") }, "+ Pile"));
-  tabs.push(tab("done", "Done", state.cards.length - active.length, "done-tab"));
+  const later = state.cards.filter(isLater).length;
+  if (later || state.view === "later") tabs.push(tab("later", "⏰ Later", later, "later-tab"));
+  tabs.push(tab("done", "Done", state.cards.filter((c) => c.done).length, "done-tab"));
   $("#tabs").replaceChildren(...tabs);
 }
 
@@ -363,34 +371,47 @@ function renderGrid() {
   const v = state.view;
   const list = cardsFor(v);
   const isDone = v === "done";
+  const isLaterView = v === "later";
   $("#viewTitle").textContent = viewName(v);
   $("#deckEditBtn").hidden = !deckById(v);
-  $("#flipBtn").hidden = isDone || !list.length;
+  $("#flipBtn").hidden = isDone || isLaterView || !list.length;
   $("#flipBtn").textContent = `Flip through (${list.length})`;
   $("#grid").replaceChildren(...list.map((c) => miniCard(c, isDone)));
   const empty = $("#empty");
   empty.hidden = list.length > 0;
   empty.textContent = !state.loaded ? "Loading your cards…"
     : isDone ? "Nothing finished yet. Cards you complete land here."
+    : isLaterView ? "Nothing saved for later. Open a card and pick a time under ⏰ Save for later."
     : "No cards here yet. Tap + to write one.";
 }
 
 function miniCard(c, isDone) {
-  const pile = (state.view === "all" || isDone) ? deckById(c.deckId)?.name : null;
+  const laterCard = isLater(c);
+  const pile = (state.view === "all" || isDone || laterCard) ? deckById(c.deckId)?.name : null;
+  const justBack = !c.done && !laterCard && c.backAt && Date.now() - c.backAt < 24 * 3600e3;
+  let btn;
+  if (isDone) {
+    btn = el("button", { class: "mini-btn", title: "Put back in the stack", "aria-label": "Put back in the stack",
+      onclick: (e) => { e.stopPropagation(); restore(c); } }, "↺");
+  } else if (laterCard) {
+    btn = el("button", { class: "mini-btn", title: "Bring back now", "aria-label": "Bring back now",
+      onclick: (e) => { e.stopPropagation(); bringBack(c); } }, "↩");
+  } else {
+    btn = el("button", { class: "mini-btn check", title: "Mark done", "aria-label": "Mark done",
+      onclick: (e) => { e.stopPropagation(); complete(c); } }, "✓");
+  }
   return el("article", {
-      class: `card mini ${isDone ? "is-done" : ""}`,
+      class: `card mini ${isDone ? "is-done" : ""} ${laterCard ? "is-later" : ""}`,
       tabindex: "0",
       onclick: () => openEditor(c.id),
       onkeydown: (e) => { if (e.key === "Enter") openEditor(c.id); },
     },
     el("div", { class: "card-head" }, el("span", { class: "mini-title" }, c.title || "Untitled")),
+    laterCard ? el("div", { class: "when-tag" }, `⏰ Back ${fmtWhen(c.snoozeUntil)}`) : null,
+    justBack ? el("div", { class: "when-tag back" }, "⏰ Back from later") : null,
     c.notes ? el("p", { class: "snippet" }, c.notes) : null,
     pile ? el("span", { class: "pile-tag" }, pile) : null,
-    isDone
-      ? el("button", { class: "mini-btn", title: "Put back in the stack", "aria-label": "Put back in the stack",
-          onclick: (e) => { e.stopPropagation(); restore(c); } }, "↺")
-      : el("button", { class: "mini-btn check", title: "Mark done", "aria-label": "Mark done",
-          onclick: (e) => { e.stopPropagation(); complete(c); } }, "✓")
+    btn
   );
 }
 
@@ -502,12 +523,68 @@ function complete(c, onUndo) {
   });
 }
 
+function bringBack(c) {
+  safe(store.updateCard(c.id, { snoozeUntil: null, backAt: Date.now(), order: orderBounds().min - 1 }));
+  toast("Back on top of the pile");
+}
+
+let wakeTimer, waking = false;
+function scheduleWake() {
+  if (!store || waking) return;
+  clearTimeout(wakeTimer);
+  const now = Date.now();
+  const due = state.cards.filter((c) => !c.done && c.snoozeUntil && c.snoozeUntil <= now);
+  if (due.length) {
+    waking = true;
+    let top = orderBounds().min;
+    for (const c of due) safe(store.updateCard(c.id, { snoozeUntil: null, backAt: now, order: --top }));
+    waking = false;
+    toast(due.length === 1 ? `⏰ "${due[0].title}" is back` : `⏰ ${due.length} cards are back`);
+  }
+  const upcoming = state.cards.filter((c) => !c.done && c.snoozeUntil > now).map((c) => c.snoozeUntil);
+  if (upcoming.length) {
+    const wait = Math.min(...upcoming) - now + 500;
+    wakeTimer = setTimeout(() => { render(); scheduleWake(); }, Math.min(wait, 2 ** 31 - 1));
+  }
+}
+
+/* ---------------- save for later: picking a time ---------------- */
+
+const pad = (n) => String(n).padStart(2, "0");
+const toInput = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+function quickTimes() {
+  const now = new Date();
+  const at = (days, h) => { const d = new Date(now); d.setDate(d.getDate() + days); d.setHours(h, 0, 0, 0); return d; };
+  const out = [];
+  if (now.getHours() < 17) out.push(["Tonight 6 PM", at(0, 18)]);
+  out.push(["Tomorrow 8 AM", at(1, 8)]);
+  const toSat = (6 - now.getDay() + 7) % 7 || 7;
+  out.push(["Saturday 9 AM", at(toSat, 9)]);
+  const toMon = (1 - now.getDay() + 7) % 7 || 7;
+  out.push(["Monday 8 AM", at(toMon, 8)]);
+  out.push(["In a week", at(7, 8)]);
+  return out;
+}
+
+function renderSnooze() {
+  const input = $("#fSnooze");
+  const when = input.value ? new Date(input.value).getTime() : null;
+  const future = when && when > Date.now();
+  $("#snoozeStatus").textContent = !input.value ? "Pick a time and it'll hide until then."
+    : future ? `Comes back ${fmtWhen(when)}` : "That time has already passed.";
+  $("#snoozeStatus").classList.toggle("warn", Boolean(input.value && !future));
+  $("#snoozeClear").hidden = !input.value;
+  $("#fSave").textContent = future ? "Save for later" : "Save";
+  for (const b of $("#snoozeChips").children) b.classList.toggle("on", b.dataset.v === input.value);
+}
+
 function restore(c) {
   safe(store.updateCard(c.id, { done: false, doneAt: null, order: orderBounds().max + 1, stackOrder: nextStackOrder(c.stackId) }));
   toast("Back in the stack");
 }
 
-function openEditor(id) {
+function openEditor(id, opts = {}) {
   editing = id;
   const c = id ? findCard(id) : null;
   $("#fTitle").value = c?.title ?? "";
@@ -527,17 +604,31 @@ function openEditor(id) {
   const stackFallback = flip ? flip.stackId : state.mode === "stacks" ? state.stackView : null;
   ss.value = c ? (stackById(c.stackId) ? c.stackId : "") : (stackById(stackFallback) ? stackFallback : "");
   $("#fDelete").hidden = !c;
-  $("#editorMoves").hidden = !c || c.done;
+  $("#editorMoves").hidden = !c || c.done || isLater(c);
+  $("#fSnooze").value = c && isLater(c) ? toInput(new Date(c.snoozeUntil)) : "";
+  $("#fSnooze").min = toInput(new Date());
+  $("#snoozeChips").replaceChildren(...quickTimes().map(([label, d]) =>
+    el("button", { type: "button", class: "chip-btn", "data-v": toInput(d),
+      onclick: () => { $("#fSnooze").value = toInput(d); renderSnooze(); } }, label)));
+  $("#snoozeBox").hidden = Boolean(c?.done);
+  renderSnooze();
   $("#editor").showModal();
-  if (!c) setTimeout(() => $("#fTitle").focus(), 60);
+  if (opts.snooze) setTimeout(() => $("#snoozeBox").scrollIntoView({ block: "center" }), 60);
+  else if (!c) setTimeout(() => $("#fTitle").focus(), 60);
 }
 
 function saveEditor(extra = {}) {
   const title = $("#fTitle").value.trim();
   if (!title) { $("#fTitle").reportValidity(); return; }
   const stackId = $("#fStack").value || null;
-  const data = { title, notes: $("#fNotes").value.trimEnd(), deckId: $("#fDeck").value || null, stackId, ...extra };
   const prev = editing ? findCard(editing) : null;
+  let snoozeUntil = null;
+  if ($("#fSnooze").value && !prev?.done) {
+    snoozeUntil = new Date($("#fSnooze").value).getTime();
+    if (!(snoozeUntil > Date.now())) { renderSnooze(); $("#fSnooze").focus(); return; }
+  }
+  const data = { title, notes: $("#fNotes").value.trimEnd(), deckId: $("#fDeck").value || null, stackId, snoozeUntil, ...extra };
+  if (prev && isLater(prev) && !snoozeUntil) { data.backAt = Date.now(); data.order = orderBounds().min - 1; }
   if (stackId && prev?.stackId !== stackId) data.stackOrder = nextStackOrder(stackId);
   if (editing) {
     safe(store.updateCard(editing, data));
@@ -547,6 +638,10 @@ function saveEditor(extra = {}) {
     }));
   }
   $("#editor").close();
+  if (snoozeUntil && snoozeUntil !== prev?.snoozeUntil) {
+    toast(`⏰ Saved for later. Back ${fmtWhen(snoozeUntil)}`);
+    scheduleWake();
+  }
 }
 
 function deleteEditing() {
@@ -647,7 +742,7 @@ function closeFlip() {
 
 function renderFlip(anim) {
   // Drop cards that were finished or deleted (here or on another device).
-  flip.ids = flip.ids.filter((id) => { const c = findCard(id); return c && !c.done; });
+  flip.ids = flip.ids.filter((id) => { const c = findCard(id); return c && isActive(c); });
   const n = flip.ids.length;
   flip.i = Math.max(0, Math.min(flip.i, n - 1));
 
@@ -791,6 +886,10 @@ function wireEvents() {
   $("#flipNext").onclick = () => go(1);
   $("#flipDone").onclick = flipDone;
   $("#flipLater").onclick = flipLater;
+  $("#flipSnooze").onclick = () => flip?.ids.length && openEditor(flip.ids[flip.i], { snooze: true });
+  $("#fSnooze").addEventListener("input", renderSnooze);
+  $("#snoozeClear").onclick = () => { $("#fSnooze").value = ""; renderSnooze(); };
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && store) { render(); scheduleWake(); } });
 
   // Swipe left/right in flip mode.
   let sx = 0, sy = 0;
@@ -833,6 +932,7 @@ function start(s) {
       state.cards = data.cards;
       state.stacks = data.stacks || [];
       state.loaded = true;
+      queueMicrotask(scheduleWake);
       if (viewWasDeck && !deckById(state.view)) state.view = "all"; // pile deleted elsewhere
       render();
     },
