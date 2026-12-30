@@ -1,4 +1,4 @@
-import * as config from "./firebase-config.js?v=9";
+import * as config from "./firebase-config.js?v=10";
 
 const firebaseConfig = config.firebaseConfig;
 const giphyApiKey = config.giphyApiKey || "";
@@ -633,9 +633,16 @@ function saveEditor(extra = {}) {
   if (editing) {
     safe(store.updateCard(editing, data));
   } else {
-    safe(store.setCard(newId(), {
-      order: orderBounds().max + 1, done: false, doneAt: null, createdAt: Date.now(), ...data,
-    }));
+    const id = newId();
+    const card = { order: orderBounds().max + 1, done: false, doneAt: null, createdAt: Date.now(), ...data };
+    if (stackId && data.stackOrder == null) card.stackOrder = nextStackOrder(stackId);
+    // Added while flipping through? Put it at the back of the stack you're working on.
+    if (flip && !snoozeUntil && fitsFlip(card)) {
+      flip.ids.push(id);
+      setTimeout(() => toast("Added to the back of this stack"), 0);
+    }
+    safe(store.setCard(id, card));
+    if (flip) renderFlip();
   }
   $("#editor").close();
   if (snoozeUntil && snoozeUntil !== prev?.snoozeUntil) {
@@ -724,6 +731,13 @@ function deleteDeck() {
 
 function openFlip() {
   startFlip(cardsFor(state.view), { view: state.view, label: viewName(state.view) });
+}
+
+function fitsFlip(card) {
+  if (flip.stackId) return card.stackId === flip.stackId;
+  if (flip.view === "all") return true;
+  if (flip.view === "unsorted") return !deckById(card.deckId);
+  return card.deckId === flip.view;
 }
 
 function startFlip(list, opts) {
@@ -886,6 +900,7 @@ function wireEvents() {
   $("#flipNext").onclick = () => go(1);
   $("#flipDone").onclick = flipDone;
   $("#flipLater").onclick = flipLater;
+  $("#flipAdd").onclick = () => openEditor(null);
   $("#flipSnooze").onclick = () => flip?.ids.length && openEditor(flip.ids[flip.i], { snooze: true });
   $("#fSnooze").addEventListener("input", renderSnooze);
   $("#snoozeClear").onclick = () => { $("#fSnooze").value = ""; renderSnooze(); };

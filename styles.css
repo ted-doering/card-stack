@@ -420,3 +420,6 @@ button { font: inherit; color: inherit; }
 .field select { width: 100%; min-width: 0; }
 .snooze .row { flex-wrap: nowrap; }
 .snooze input[type="datetime-local"] { width: 100%; min-width: 0; }
+.flip-top { flex-wrap: wrap; }
+.flip-top .row { gap: 6px; }
+.flip-count { flex: 1 1 100%; order: 3; }
