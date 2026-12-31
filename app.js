@@ -510,7 +510,8 @@ function confetti(canvas) {
 /* ---------------- card actions ---------------- */
 
 function complete(c, onUndo) {
-  const others = state.cards.filter((x) => !x.done && x.id !== c.id);
+  // Only cards still waiting to be done count; hidden (saved-for-later or repeating) cards do not.
+  const others = state.cards.filter((x) => isActive(x) && x.id !== c.id);
   const pile = deckById(c.deckId);
   const stack = stackById(c.stackId);
   const next = nextOccurrence(c.repeat);
