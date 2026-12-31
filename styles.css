@@ -423,3 +423,13 @@ button { font: inherit; color: inherit; }
 .flip-top { flex-wrap: wrap; }
 .flip-top .row { gap: 6px; }
 .flip-count { flex: 1 1 100%; order: 3; }
+
+/* ---------- repeating cards ---------- */
+.when-tag.rep { color: #24507a; background: #e3ecf7; }
+#repeatBox .row { flex-wrap: nowrap; }
+#repeatBox select { flex: 1 1 auto; min-width: 0; }
+#fRepeatTime { flex: 0 0 auto; width: 8.5rem; }
+.day-chip { min-width: 44px; text-align: center; }
+#fRepeatDom { width: 6rem; }
+#repeatDays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.day-chip { min-width: 0; padding: .45rem 0; }

@@ -1,4 +1,4 @@
-import * as config from "./firebase-config.js?v=10";
+import * as config from "./firebase-config.js?v=11";
 
 const firebaseConfig = config.firebaseConfig;
 const giphyApiKey = config.giphyApiKey || "";
@@ -407,8 +407,9 @@ function miniCard(c, isDone) {
       onkeydown: (e) => { if (e.key === "Enter") openEditor(c.id); },
     },
     el("div", { class: "card-head" }, el("span", { class: "mini-title" }, c.title || "Untitled")),
-    laterCard ? el("div", { class: "when-tag" }, `⏰ Back ${fmtWhen(c.snoozeUntil)}`) : null,
-    justBack ? el("div", { class: "when-tag back" }, "⏰ Back from later") : null,
+    laterCard ? el("div", { class: "when-tag" }, `${c.repeat?.freq ? "🔁 Next" : "⏰ Back"} ${fmtWhen(c.snoozeUntil)}`) : null,
+    justBack ? el("div", { class: "when-tag back" }, c.repeat?.freq ? "🔁 Back again" : "⏰ Back from later") : null,
+    c.repeat?.freq && !c.done && !laterCard ? el("div", { class: "when-tag rep" }, `🔁 ${describeRepeat(c.repeat, true)}`) : null,
     c.notes ? el("p", { class: "snippet" }, c.notes) : null,
     pile ? el("span", { class: "pile-tag" }, pile) : null,
     btn
@@ -512,13 +513,29 @@ function complete(c, onUndo) {
   const others = state.cards.filter((x) => !x.done && x.id !== c.id);
   const pile = deckById(c.deckId);
   const stack = stackById(c.stackId);
-  safe(store.updateCard(c.id, { done: true, doneAt: Date.now() }));
+  const next = nextOccurrence(c.repeat);
+  const logId = newId();
+  if (next) {
+    // Repeating card: log a copy on the Done pile, then hide this one until its next time.
+    safe(store.setCard(logId, {
+      title: c.title, notes: c.notes || "", deckId: c.deckId || null, stackId: null,
+      order: c.order ?? 0, done: true, doneAt: Date.now(), createdAt: Date.now(), repeatOf: c.id,
+    }));
+    safe(store.updateCard(c.id, { snoozeUntil: next, backAt: null }));
+  } else {
+    safe(store.updateCard(c.id, { done: true, doneAt: Date.now() }));
+  }
   thumbsUp();
   if (!others.length) setTimeout(() => party("Everything's done!"), 700);
   else if (stack && !others.some((x) => x.stackId === stack.id)) setTimeout(() => party(`${stack.name} stack finished!`), 700);
   else if (pile && !others.some((x) => x.deckId === pile.id)) setTimeout(() => party(`${pile.name} pile cleared!`), 700);
-  toast(`Done: ${c.title}`, () => {
-    safe(store.updateCard(c.id, { done: false, doneAt: null }));
+  toast(next ? `🔁 Done! Back ${fmtWhen(next)}` : `Done: ${c.title}`, () => {
+    if (next) {
+      safe(store.updateCard(c.id, { snoozeUntil: c.snoozeUntil ?? null }));
+      safe(store.deleteCard(logId));
+    } else {
+      safe(store.updateCard(c.id, { done: false, doneAt: null }));
+    }
     onUndo?.();
   });
 }
@@ -546,6 +563,74 @@ function scheduleWake() {
     const wait = Math.min(...upcoming) - now + 500;
     wakeTimer = setTimeout(() => { render(); scheduleWake(); }, Math.min(wait, 2 ** 31 - 1));
   }
+}
+
+/* ---------------- repeating cards ---------------- */
+
+const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const daysInMonth = (d) => new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+const ordinal = (n) => n + (["th", "st", "nd", "rd"][(n % 100 - 20) % 10] || ["th", "st", "nd", "rd"][n % 100] || "th");
+function fmtTime(t = "08:00") {
+  const [h, m] = t.split(":").map(Number);
+  return new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(new Date(2000, 0, 1, h, m));
+}
+
+// The next time a repeating card should come back, always on a later day than today.
+function nextOccurrence(rep, from = new Date()) {
+  if (!rep?.freq) return null;
+  const [h, m] = (rep.time || "08:00").split(":").map(Number);
+  const d = new Date(from);
+  d.setDate(d.getDate() + 1);
+  d.setHours(h, m, 0, 0);
+  for (let i = 0; i < 400; i++) {
+    const dow = d.getDay();
+    const ok = rep.freq === "daily" ? true
+      : rep.freq === "weekdays" ? dow >= 1 && dow <= 5
+      : rep.freq === "weekly" ? (rep.days || []).includes(dow)
+      : rep.freq === "monthly" ? d.getDate() === Math.min(rep.dom || 1, daysInMonth(d))
+      : false;
+    if (ok) return d.getTime();
+    d.setDate(d.getDate() + 1);
+  }
+  return null;
+}
+
+function describeRepeat(rep, short = false) {
+  if (!rep?.freq) return "";
+  const t = fmtTime(rep.time);
+  const days = [...(rep.days || [])].sort((x, y) => x - y).map((d) => DOW[d]).join(", ");
+  if (short) {
+    return rep.freq === "daily" ? `Daily · ${t}` : rep.freq === "weekdays" ? `Weekdays · ${t}`
+      : rep.freq === "weekly" ? `${days} · ${t}` : `Monthly ${ordinal(rep.dom || 1)} · ${t}`;
+  }
+  return rep.freq === "daily" ? `Repeats every day at ${t}`
+    : rep.freq === "weekdays" ? `Repeats Monday to Friday at ${t}`
+    : rep.freq === "weekly" ? `Repeats every ${days} at ${t}`
+    : `Repeats monthly on the ${ordinal(rep.dom || 1)} at ${t}`;
+}
+
+let repeatDays = [];
+function readRepeat() {
+  const freq = $("#fRepeat").value;
+  if (!freq) return null;
+  const r = { freq, time: $("#fRepeatTime").value || "08:00" };
+  if (freq === "weekly") r.days = [...repeatDays].sort((x, y) => x - y);
+  if (freq === "monthly") r.dom = Math.min(31, Math.max(1, parseInt($("#fRepeatDom").value, 10) || 1));
+  return r;
+}
+
+function renderRepeat() {
+  const freq = $("#fRepeat").value;
+  $("#fRepeatTime").hidden = !freq;
+  $("#repeatDays").hidden = freq !== "weekly";
+  $("#repeatDomWrap").hidden = freq !== "monthly";
+  for (const b of $("#repeatDays").children) b.classList.toggle("on", repeatDays.includes(+b.dataset.d));
+  const r = readRepeat();
+  const status = $("#repeatStatus");
+  status.classList.remove("warn");
+  if (!r) status.textContent = "Finish it and it comes back by itself on the schedule you pick.";
+  else if (r.freq === "weekly" && !r.days.length) { status.textContent = "Pick at least one day."; status.classList.add("warn"); }
+  else status.textContent = `${describeRepeat(r)}. When you finish it, it comes back ${fmtWhen(nextOccurrence(r))}.`;
 }
 
 /* ---------------- save for later: picking a time ---------------- */
@@ -611,6 +696,13 @@ function openEditor(id, opts = {}) {
     el("button", { type: "button", class: "chip-btn", "data-v": toInput(d),
       onclick: () => { $("#fSnooze").value = toInput(d); renderSnooze(); } }, label)));
   $("#snoozeBox").hidden = Boolean(c?.done);
+  $("#repeatBox").hidden = Boolean(c?.done);
+  const r = c?.repeat;
+  $("#fRepeat").value = r?.freq || "";
+  $("#fRepeatTime").value = r?.time || "08:00";
+  $("#fRepeatDom").value = r?.dom || new Date().getDate();
+  repeatDays = r?.days ? [...r.days] : [new Date().getDay()];
+  renderRepeat();
   renderSnooze();
   $("#editor").showModal();
   if (opts.snooze) setTimeout(() => $("#snoozeBox").scrollIntoView({ block: "center" }), 60);
@@ -627,7 +719,9 @@ function saveEditor(extra = {}) {
     snoozeUntil = new Date($("#fSnooze").value).getTime();
     if (!(snoozeUntil > Date.now())) { renderSnooze(); $("#fSnooze").focus(); return; }
   }
-  const data = { title, notes: $("#fNotes").value.trimEnd(), deckId: $("#fDeck").value || null, stackId, snoozeUntil, ...extra };
+  const repeat = prev?.done ? (prev.repeat || null) : readRepeat();
+  if (repeat?.freq === "weekly" && !repeat.days.length) { renderRepeat(); $("#repeatBox").scrollIntoView({ block: "center" }); return; }
+  const data = { title, notes: $("#fNotes").value.trimEnd(), deckId: $("#fDeck").value || null, stackId, snoozeUntil, repeat, ...extra };
   if (prev && isLater(prev) && !snoozeUntil) { data.backAt = Date.now(); data.order = orderBounds().min - 1; }
   if (stackId && prev?.stackId !== stackId) data.stackOrder = nextStackOrder(stackId);
   if (editing) {
@@ -779,7 +873,8 @@ function renderFlip(anim) {
 
   const c = findCard(flip.ids[flip.i]);
   const pile = deckById(c.deckId)?.name ?? "Unsorted";
-  const key = [c.id, c.title, c.notes, pile].join("|");
+  const repShort = c.repeat?.freq ? ` · 🔁 ${describeRepeat(c.repeat, true)}` : "";
+  const key = [c.id, c.title, c.notes, pile, repShort].join("|");
   const existing = stage.querySelector(".flip-card");
   if (existing && stage.dataset.key === key && !anim) {
     existing.classList.toggle("flipped", flip.flipped);
@@ -794,7 +889,7 @@ function renderFlip(anim) {
     },
     el("div", { class: "flip-inner" },
       el("div", { class: "card big face front" },
-        el("div", { class: "card-head" }, el("span", { class: "pile-tag" }, pile)),
+        el("div", { class: "card-head" }, el("span", { class: "pile-tag" }, pile + repShort)),
         el("div", { class: "big-title" }, c.title),
         c.notes ? el("span", { class: "has-notes" }, "notes on back ↻") : null),
       el("div", { class: "card big face back" },
@@ -903,6 +998,11 @@ function wireEvents() {
   $("#flipAdd").onclick = () => openEditor(null);
   $("#flipSnooze").onclick = () => flip?.ids.length && openEditor(flip.ids[flip.i], { snooze: true });
   $("#fSnooze").addEventListener("input", renderSnooze);
+  $("#repeatDays").replaceChildren(...DOW.map((d, i) => el("button", {
+    type: "button", class: "chip-btn day-chip", "data-d": i, "aria-label": d,
+    onclick: () => { repeatDays = repeatDays.includes(i) ? repeatDays.filter((x) => x !== i) : [...repeatDays, i]; renderRepeat(); },
+  }, d.slice(0, 2))));
+  for (const id of ["#fRepeat", "#fRepeatTime", "#fRepeatDom"]) $(id).addEventListener("input", renderRepeat);
   $("#snoozeClear").onclick = () => { $("#fSnooze").value = ""; renderSnooze(); };
   document.addEventListener("visibilitychange", () => { if (!document.hidden && store) { render(); scheduleWake(); } });
 
