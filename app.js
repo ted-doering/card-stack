@@ -1,4 +1,4 @@
-import * as config from "./firebase-config.js?v=11";
+import * as config from "./firebase-config.js?v=12";
 
 const firebaseConfig = config.firebaseConfig;
 const giphyApiKey = config.giphyApiKey || "";
@@ -627,6 +627,7 @@ function renderRepeat() {
   $("#repeatDomWrap").hidden = freq !== "monthly";
   for (const b of $("#repeatDays").children) b.classList.toggle("on", repeatDays.includes(+b.dataset.d));
   const r = readRepeat();
+  $("#repeatSummary").textContent = r && !(r.freq === "weekly" && !r.days.length) ? describeRepeat(r, true) : "Off";
   const status = $("#repeatStatus");
   status.classList.remove("warn");
   if (!r) status.textContent = "Finish it and it comes back by itself on the schedule you pick.";
@@ -662,6 +663,7 @@ function renderSnooze() {
   $("#snoozeStatus").classList.toggle("warn", Boolean(input.value && !future));
   $("#snoozeClear").hidden = !input.value;
   $("#fSave").textContent = future ? "Save for later" : "Save";
+  $("#snoozeSummary").textContent = future ? fmtWhen(when) : "Off";
   for (const b of $("#snoozeChips").children) b.classList.toggle("on", b.dataset.v === input.value);
 }
 
@@ -705,6 +707,8 @@ function openEditor(id, opts = {}) {
   repeatDays = r?.days ? [...r.days] : [new Date().getDay()];
   renderRepeat();
   renderSnooze();
+  $("#snoozeBox").open = Boolean(opts.snooze);
+  $("#repeatBox").open = false;
   $("#editor").showModal();
   if (opts.snooze) setTimeout(() => $("#snoozeBox").scrollIntoView({ block: "center" }), 60);
   else if (!c) setTimeout(() => $("#fTitle").focus(), 60);
@@ -718,10 +722,10 @@ function saveEditor(extra = {}) {
   let snoozeUntil = null;
   if ($("#fSnooze").value && !prev?.done) {
     snoozeUntil = new Date($("#fSnooze").value).getTime();
-    if (!(snoozeUntil > Date.now())) { renderSnooze(); $("#fSnooze").focus(); return; }
+    if (!(snoozeUntil > Date.now())) { renderSnooze(); $("#snoozeBox").open = true; $("#fSnooze").focus(); return; }
   }
   const repeat = prev?.done ? (prev.repeat || null) : readRepeat();
-  if (repeat?.freq === "weekly" && !repeat.days.length) { renderRepeat(); $("#repeatBox").scrollIntoView({ block: "center" }); return; }
+  if (repeat?.freq === "weekly" && !repeat.days.length) { renderRepeat(); $("#repeatBox").open = true; $("#repeatBox").scrollIntoView({ block: "center" }); return; }
   const data = { title, notes: $("#fNotes").value.trimEnd(), deckId: $("#fDeck").value || null, stackId, snoozeUntil, repeat, ...extra };
   if (prev && isLater(prev) && !snoozeUntil) { data.backAt = Date.now(); data.order = orderBounds().min - 1; }
   if (stackId && prev?.stackId !== stackId) data.stackOrder = nextStackOrder(stackId);

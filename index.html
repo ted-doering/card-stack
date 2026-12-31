@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=11">
+  <link rel="stylesheet" href="styles.css?v=12">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect x='22' y='14' width='70' height='46' rx='4' fill='%239fb3cc'/><rect x='14' y='24' width='70' height='46' rx='4' fill='%23c9d6e6'/><rect x='6' y='34' width='70' height='46' rx='4' fill='%23fffdf7' stroke='%23e07b7b' stroke-width='3'/></svg>">
 </head>
 <body>
@@ -83,17 +83,17 @@
           <select id="fStack"></select>
         </label>
       </div>
-      <div id="snoozeBox" class="snooze">
-        <div class="snooze-head">⏰ Save for later</div>
+      <details id="snoozeBox" class="snooze">
+        <summary class="snooze-head"><span>⏰ Save for later</span><span id="snoozeSummary" class="sum-val"></span></summary>
         <div id="snoozeChips" class="chips"></div>
         <div class="row">
           <input type="datetime-local" id="fSnooze" class="text-input" aria-label="Date and time it comes back">
           <button type="button" id="snoozeClear" class="btn ghost small">Clear</button>
         </div>
         <p id="snoozeStatus" class="snooze-status"></p>
-      </div>
-      <div id="repeatBox" class="snooze">
-        <div class="snooze-head">🔁 Repeat</div>
+      </details>
+      <details id="repeatBox" class="snooze">
+        <summary class="snooze-head"><span>🔁 Repeat</span><span id="repeatSummary" class="sum-val"></span></summary>
         <div class="row">
           <select id="fRepeat" class="text-input" aria-label="How often it repeats">
             <option value="">Doesn't repeat</option>
@@ -109,12 +109,12 @@
           <input type="number" id="fRepeatDom" class="text-input" min="1" max="31" value="1" inputmode="numeric">
         </label>
         <p id="repeatStatus" class="snooze-status"></p>
-      </div>
+      </details>
       <div id="editorMoves" class="row wrap">
         <button type="button" class="btn ghost small" data-move="top">Save &amp; move to top</button>
         <button type="button" class="btn ghost small" data-move="bottom">Save &amp; move to bottom</button>
       </div>
-      <div class="row between">
+      <div class="row between sheet-actions">
         <button type="button" id="fDelete" class="btn ghost danger">Delete</button>
         <div class="row">
           <button type="button" id="fCancel" class="btn ghost">Cancel</button>
@@ -179,6 +179,6 @@
 
   <div id="toast" class="toast" hidden></div>
 
-  <script type="module" src="app.js?v=11"></script>
+  <script type="module" src="app.js?v=12"></script>
 </body>
 </html>

@@ -433,3 +433,23 @@ button { font: inherit; color: inherit; }
 #fRepeatDom { width: 6rem; }
 #repeatDays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .day-chip { min-width: 0; padding: .45rem 0; }
+
+/* ---------- editor: collapsible sections + always-reachable Save ---------- */
+.sheet { max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; margin-top: 12px; padding-bottom: 0; }
+.sheet form { padding-bottom: 0; }
+.sheet-actions {
+  position: sticky; bottom: 0; z-index: 2;
+  margin: 0 -16px; padding: 10px 16px calc(12px + env(safe-area-inset-bottom));
+  background: var(--desk); box-shadow: 0 -8px 12px -10px rgba(0,0,0,.25);
+}
+details.snooze { padding: 0; gap: 0; }
+details.snooze > summary {
+  list-style: none; cursor: pointer; min-height: 48px; padding: 0 14px;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+}
+details.snooze > summary::-webkit-details-marker { display: none; }
+details.snooze > summary::after { content: "›"; font-size: 1.3rem; color: var(--muted); transition: transform .15s; }
+details.snooze[open] > summary::after { transform: rotate(90deg); }
+details.snooze > summary .sum-val { margin-left: auto; font: 600 .8rem var(--ui); color: var(--muted); text-align: right; }
+details.snooze[open] { padding-bottom: 12px; }
+details.snooze[open] > :not(summary) { margin: 8px 12px 0; }
