@@ -1,0 +1,15 @@
+{
+  "name": "Card Stack",
+  "short_name": "Card Stack",
+  "description": "A note-card to-do list. Write it on a card, flip through the stack, toss it when it's done.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ebe3d5",
+  "theme_color": "#2f3b4c",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
